@@ -8,6 +8,7 @@ import {
   weekdayOf,
   zonedToUtc,
 } from '#/lib/timezone'
+import { outsideBusy } from '#/server/calendar/busyCache'
 import { db } from '#/server/db/client'
 import {
   eventAttendees,
@@ -80,14 +81,17 @@ function merge(spans: Array<[number, number]>): BusyBlock[] {
 
 /**
  * Each person's busy time between `from` and `to`: their schedule entries,
- * expanded in their own time zone, plus the events they are going to in any
- * group. Overlaps are merged and the blocks are cut to the window.
+ * expanded in their own time zone, the events they are going to in any
+ * group, and `outside` blocks from their connected calendars. Overlaps are
+ * merged and the blocks are cut to the window. A connected calendar that
+ * answered counts as a schedule.
  */
 export async function busyBetween(
   executor: Executor,
   people: readonly Person[],
   from: Date,
   to: Date,
+  outside: ReadonlyMap<number, BusyBlock[]> = new Map(),
 ) {
   const ids = people.map((person) => person.userId)
   const result = new Map<
@@ -155,8 +159,11 @@ export async function busyBetween(
     for (const event of booked)
       if (event.userId === person.userId)
         add(Date.parse(event.start), Date.parse(event.end))
+    const connected = outside.get(person.userId)
+    for (const block of connected ?? [])
+      add(Date.parse(block.start), Date.parse(block.end))
     result.set(person.userId, {
-      hasSchedule: own.length > 0,
+      hasSchedule: own.length > 0 || connected !== undefined,
       blocks: merge(spans),
     })
   }
@@ -184,7 +191,12 @@ export async function groupAvailability(
 ): Promise<GroupAvailability> {
   const { from, to } = weekBounds(week, timeZone)
   const members = await membersOf(db, groupId)
-  const busy = await busyBetween(db, members, from, to)
+  const outside = await outsideBusy(
+    members.map((member) => member.userId),
+    from,
+    to,
+  )
+  const busy = await busyBetween(db, members, from, to, outside)
   return {
     week,
     from: from.toISOString(),
@@ -203,16 +215,18 @@ export async function groupAvailability(
 
 /**
  * For each member, whether they have a schedule and whether anything is
- * booked between `start` and `end`.
+ * booked between `start` and `end`. `outside` holds blocks from connected
+ * calendars, fetched before the caller's transaction.
  */
 export async function availabilityBetween(
   executor: Executor,
   groupId: number,
   start: Date,
   end: Date,
+  outside: ReadonlyMap<number, BusyBlock[]> = new Map(),
 ) {
   const members = await membersOf(executor, groupId)
-  const busy = await busyBetween(executor, members, start, end)
+  const busy = await busyBetween(executor, members, start, end, outside)
   return new Map(
     [...busy].map(([userId, { hasSchedule, blocks }]) => [
       userId,
@@ -227,6 +241,7 @@ export async function membersFreeBetween(
   groupId: number,
   start: Date,
   end: Date,
+  outside: ReadonlyMap<number, BusyBlock[]> = new Map(),
 ) {
   const free = new Set<number>()
   for (const [userId, member] of await availabilityBetween(
@@ -234,6 +249,7 @@ export async function membersFreeBetween(
     groupId,
     start,
     end,
+    outside,
   ))
     if (member.hasSchedule && !member.busy) free.add(userId)
   return free

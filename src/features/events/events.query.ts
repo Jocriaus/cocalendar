@@ -46,3 +46,11 @@ export const useCancelEventMutation = () => {
     onSuccess: () => refreshAfterBooking(client),
   })
 }
+
+export const useRetryCopyMutation = () => {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: EventsService.RETRY_COPY,
+    onSuccess: () => client.invalidateQueries({ queryKey: eventKeys.all }),
+  })
+}

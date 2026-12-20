@@ -19,6 +19,22 @@ const optional = z
   .optional()
   .transform((value) => (value ? value : undefined))
 
+// 32 random bytes in base64, as `openssl rand -base64 32` prints them.
+const encryptionKey = z
+  .string({ required_error: 'TOKEN_ENC_KEY is required' })
+  .trim()
+  .refine(
+    (value) => Buffer.from(value, 'base64').length === 32,
+    'TOKEN_ENC_KEY must be 32 bytes in base64, such as `openssl rand -base64 32` prints',
+  )
+
+// Each calendar provider is set up with both of its values or neither. One
+// without them is shown as not available yet.
+const PROVIDER_PAIRS = [
+  ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'],
+  ['MICROSOFT_CLIENT_ID', 'MICROSOFT_CLIENT_SECRET'],
+] as const
+
 const schema = z
   .object({
     NODE_ENV: z
@@ -36,7 +52,7 @@ const schema = z
       .transform((value) => value.replace(/\/+$/, '')),
     JWT_SECRET: secret('JWT_SECRET'),
     REFRESH_TOKEN_PEPPER: secret('REFRESH_TOKEN_PEPPER'),
-    TOKEN_ENC_KEY: optional,
+    TOKEN_ENC_KEY: encryptionKey,
     GOOGLE_CLIENT_ID: optional,
     GOOGLE_CLIENT_SECRET: optional,
     MICROSOFT_CLIENT_ID: optional,
@@ -56,6 +72,13 @@ const schema = z
         message: 'CALENDAR_PROVIDER=fake is not allowed in production',
       })
     }
+    for (const [id, secret] of PROVIDER_PAIRS)
+      if (Boolean(value[id]) !== Boolean(value[secret]))
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [value[id] ? secret : id],
+          message: `Set ${id} and ${secret} together`,
+        })
   })
 
 export type Env = z.infer<typeof schema>

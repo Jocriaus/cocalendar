@@ -25,6 +25,7 @@ export default defineConfig({
       APP_URL: baseURL,
       JWT_SECRET: 'e2e-jwt-secret-at-least-32-characters-long',
       REFRESH_TOKEN_PEPPER: 'e2e-refresh-pepper-at-least-32-characters',
+      TOKEN_ENC_KEY: 'AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=',
       CALENDAR_PROVIDER: 'fake',
     },
   },

@@ -173,6 +173,12 @@ export const events = sqliteTable(
     startsAt: text('starts_at').notNull(),
     endsAt: text('ends_at').notNull(),
     cancelledAt: text('cancelled_at'),
+    // The copy on the organizer's outside calendar. A provider with no id
+    // means adding it failed and can be retried.
+    outsideProvider: text('outside_provider', {
+      enum: ['google', 'microsoft'],
+    }),
+    outsideId: text('outside_id'),
     createdAt: text('created_at').notNull().default(now),
   },
   (table) => [
@@ -193,5 +199,65 @@ export const eventAttendees = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.eventId, table.userId] }),
     index('event_attendees_user_idx').on(table.userId),
+  ],
+)
+
+export const CALENDAR_PROVIDERS = ['google', 'microsoft'] as const
+
+// A Google or Microsoft calendar connected to an account. The refresh token
+// is encrypted with TOKEN_ENC_KEY; only busy times are ever read with it.
+export const calendarAccounts = sqliteTable(
+  'calendar_accounts',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    provider: text('provider', { enum: CALENDAR_PROVIDERS }).notNull(),
+    providerUserId: text('provider_user_id').notNull(),
+    refreshToken: text('refresh_token').notNull(),
+    // Space-separated, as the provider granted them.
+    scopes: text('scopes').notNull(),
+    // `revoked`: the provider refused the token, so this source is dropped.
+    status: text('status', { enum: ['active', 'revoked'] })
+      .notNull()
+      .default('active'),
+    // New events the person organizes are copied to this calendar.
+    addEvents: integer('add_events', { mode: 'boolean' })
+      .notNull()
+      .default(false),
+    createdAt: text('created_at').notNull().default(now),
+    updatedAt: text('updated_at').notNull().default(now),
+  },
+  (table) => [
+    uniqueIndex('calendar_accounts_user_provider_idx').on(
+      table.userId,
+      table.provider,
+    ),
+    // One outside account belongs to one CoCalendar account.
+    uniqueIndex('calendar_accounts_provider_user_idx').on(
+      table.provider,
+      table.providerUserId,
+    ),
+  ],
+)
+
+// Busy blocks fetched from a provider for one week window, kept 5 minutes.
+export const busyCache = sqliteTable(
+  'busy_cache',
+  {
+    accountId: integer('account_id')
+      .notNull()
+      .references(() => calendarAccounts.id, { onDelete: 'cascade' }),
+    windowStart: text('window_start').notNull(),
+    windowEnd: text('window_end').notNull(),
+    // JSON array of { start, end }, UTC ISO.
+    blocks: text('blocks').notNull(),
+    fetchedAt: text('fetched_at').notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.accountId, table.windowStart, table.windowEnd],
+    }),
   ],
 )

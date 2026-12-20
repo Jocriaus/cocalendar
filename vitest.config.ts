@@ -20,6 +20,7 @@ export default defineConfig({
       APP_URL: 'http://localhost:3000',
       JWT_SECRET: 'test-jwt-secret-at-least-32-characters-long',
       REFRESH_TOKEN_PEPPER: 'test-refresh-pepper-at-least-32-characters',
+      TOKEN_ENC_KEY: 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=',
       CALENDAR_PROVIDER: 'fake',
     },
   },

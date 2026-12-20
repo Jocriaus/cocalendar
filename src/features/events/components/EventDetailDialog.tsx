@@ -1,13 +1,15 @@
 'use client'
 
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button, Modal } from '#/components'
 import { useAuthStore } from '#/features/auth/auth.store'
 import { formatDay } from '#/features/availability/week'
+import { CALENDAR_LABELS } from '#/features/calendars/calendars.labels'
 import { formatTimeRange } from '#/helpers/schedule.helpers'
 import { useCanAccess, useMutationTools } from '#/hooks'
 import { utcToZoned } from '#/lib/timezone'
-import { useCancelEventMutation } from '../events.query'
+import { useCancelEventMutation, useRetryCopyMutation } from '../events.query'
 import type { GroupEvent } from '../events.types'
 
 /** "Thursday, December 24, 10:00 AM - 11:00 AM" in `timeZone`. */
@@ -34,7 +36,11 @@ export function EventDetailDialog({
   const { checkAccess } = useCanAccess()
   const { confirm, safeMutate } = useMutationTools()
   const cancel = useCancelEventMutation()
+  const retry = useRetryCopyMutation()
+  const [outside, setOutside] = useState(event.outside)
   const { groupId } = event
+  const isOrganizer = event.organizer.userId === meId
+  const calendarLabel = outside ? CALENDAR_LABELS[outside.provider] : ''
   const canCancel =
     checkAccess({ groupId, permission: 'EVENTS.cancel_any' }) ||
     (event.organizer.userId === meId &&
@@ -57,6 +63,16 @@ export function EventDetailDialog({
     if (!outcome.success) return toast.error(outcome.message)
     toast.success(`${event.title} was cancelled.`)
     onClose()
+  }
+
+  const onRetry = async () => {
+    const outcome = await safeMutate(retry.mutateAsync, {
+      groupId,
+      eventId: event.id,
+    })
+    if (!outcome.success) return toast.error(outcome.message)
+    setOutside(outcome.result.outside)
+    toast.success(`Added to your ${calendarLabel} calendar.`)
   }
 
   return (
@@ -100,6 +116,32 @@ export function EventDetailDialog({
           <dt className="text-muted-foreground">Organizer</dt>
           <dd className="font-medium">{event.organizer.name}</dd>
         </div>
+        {isOrganizer && outside && (
+          <div>
+            <dt className="text-muted-foreground">
+              Your {calendarLabel} calendar
+            </dt>
+            <dd className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
+              {outside.added ? (
+                <span className="font-medium">Added</span>
+              ) : (
+                <>
+                  <span className="font-medium text-destructive">
+                    Not added to {calendarLabel}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={retry.isPending}
+                    onClick={() => void onRetry()}
+                  >
+                    {retry.isPending ? 'Retrying…' : 'Retry'}
+                  </Button>
+                </>
+              )}
+            </dd>
+          </div>
+        )}
         <div>
           <dt className="text-muted-foreground">
             Going ({event.attendees.length})

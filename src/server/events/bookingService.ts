@@ -2,8 +2,17 @@ import { and, asc, eq, gt, inArray, isNull, lt } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '#/server/db/client'
 import { writeTransaction } from '#/server/db/writeTransaction'
-import { eventAttendees, events, groups, users } from '#/server/db/schema'
+import {
+  eventAttendees,
+  events,
+  groupMembers,
+  groups,
+  users,
+} from '#/server/db/schema'
 import { availabilityBetween } from '#/server/availability/availabilityService'
+import { outsideBusy } from '#/server/calendar/busyCache'
+import { cancelEventOut, copyEventOut } from '#/server/calendar/connections'
+import type { ProviderName } from '#/server/calendar/provider'
 import { MAX_MEMBERS } from '#/server/groups/inviteService'
 import { HttpError } from '#/server/http'
 import { requirePermission } from '#/server/permissions/requirePermission'
@@ -57,6 +66,8 @@ export type GroupEvent = {
   organizer: Person
   /** Everyone going, the organizer first. */
   attendees: Person[]
+  /** The copy on the organizer's outside calendar, if one was made. */
+  outside: { provider: ProviderName; added: boolean } | null
 }
 
 const eventNotFound = () =>
@@ -74,6 +85,8 @@ async function readEvents(where: ReturnType<typeof and>) {
       organizerId: events.organizerId,
       organizerName: users.name,
       groupName: groups.name,
+      outsideProvider: events.outsideProvider,
+      outsideId: events.outsideId,
     })
     .from(events)
     .innerJoin(users, eq(users.id, events.organizerId))
@@ -98,20 +111,31 @@ async function readEvents(where: ReturnType<typeof and>) {
     )
     .orderBy(asc(users.name))
 
-  return rows.map(({ organizerId, organizerName, ...row }): GroupEvent => {
-    const people = going
-      .filter((person) => person.eventId === row.id)
-      .map(({ userId, name }) => ({ userId, name }))
-    return {
-      ...row,
-      organizer: { userId: organizerId, name: organizerName },
-      // An organizer who left the group is no longer going.
-      attendees: [
-        ...people.filter((person) => person.userId === organizerId),
-        ...people.filter((person) => person.userId !== organizerId),
-      ],
-    }
-  })
+  return rows.map(
+    ({
+      organizerId,
+      organizerName,
+      outsideProvider,
+      outsideId,
+      ...row
+    }): GroupEvent => {
+      const people = going
+        .filter((person) => person.eventId === row.id)
+        .map(({ userId, name }) => ({ userId, name }))
+      return {
+        ...row,
+        organizer: { userId: organizerId, name: organizerName },
+        // An organizer who left the group is no longer going.
+        attendees: [
+          ...people.filter((person) => person.userId === organizerId),
+          ...people.filter((person) => person.userId !== organizerId),
+        ],
+        outside: outsideProvider
+          ? { provider: outsideProvider, added: Boolean(outsideId) }
+          : null,
+      }
+    },
+  )
 }
 
 /** The group's live events that overlap `from` to `to`. */
@@ -145,10 +169,12 @@ export function listOwnEvents(userId: number, from: Date, to: Date) {
 }
 
 /**
- * Saves an event with the organizer and the guests going. Who is free is
- * asked again inside the write transaction, so the list the organizer saw
- * cannot be stale by the time the event is saved. The organizer must not be
- * busy then either; having no schedule yet does not stop them.
+ * Saves an event with the organizer and the guests going. Connected
+ * calendars are asked fresh, then who is free is asked again inside the
+ * write transaction, so the list the organizer saw cannot be stale by the
+ * time the event is saved. The organizer must not be busy then either;
+ * having no schedule yet does not stop them. Once saved, the event is copied
+ * to the organizer's outside calendar if they asked for that.
  */
 export async function createEvent(
   groupId: number,
@@ -165,9 +191,19 @@ export async function createEvent(
       'Pick a time that has not started yet.',
     )
   const guests = [...new Set(input.guestIds)].filter((id) => id !== organizerId)
+  const memberIds = await db
+    .select({ userId: groupMembers.userId })
+    .from(groupMembers)
+    .where(eq(groupMembers.groupId, groupId))
+  const outside = await outsideBusy(
+    memberIds.map((member) => member.userId),
+    start,
+    end,
+    { fresh: true },
+  )
 
   const id = await writeTransaction(async (tx) => {
-    const members = await availabilityBetween(tx, groupId, start, end)
+    const members = await availabilityBetween(tx, groupId, start, end, outside)
     if (members.get(organizerId)?.busy)
       throw new HttpError(
         409,
@@ -209,7 +245,13 @@ export async function createEvent(
     return event.id
   })
 
-  const [event] = await readEvents(and(eq(events.id, id)))
+  await copyEventOut(id)
+  return readEvent(id)
+}
+
+/** One event by id, whether or not it is cancelled. */
+export async function readEvent(eventId: number) {
+  const [event] = await readEvents(and(eq(events.id, eventId)))
   return event
 }
 
@@ -240,4 +282,5 @@ export async function cancelEvent(
     .update(events)
     .set({ cancelledAt: new Date().toISOString() })
     .where(eq(events.id, eventId))
+  await cancelEventOut(eventId)
 }

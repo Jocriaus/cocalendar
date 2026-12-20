@@ -7,6 +7,7 @@ const valid = {
   APP_URL: 'http://localhost:3000/',
   JWT_SECRET: 'x'.repeat(32),
   REFRESH_TOKEN_PEPPER: 'y'.repeat(32),
+  TOKEN_ENC_KEY: Buffer.alloc(32, 7).toString('base64'),
 }
 
 describe('parseEnv', () => {
@@ -24,6 +25,24 @@ describe('parseEnv', () => {
   it('refuses a short secret', () => {
     expect(() => parseEnv({ ...valid, REFRESH_TOKEN_PEPPER: 'short' })).toThrow(
       /REFRESH_TOKEN_PEPPER must be at least 32 characters/,
+    )
+  })
+
+  it('names TOKEN_ENC_KEY when it is missing or not 32 bytes', () => {
+    const { TOKEN_ENC_KEY: _removed, ...rest } = valid
+    expect(() => parseEnv(rest)).toThrow(/TOKEN_ENC_KEY is required/)
+    expect(() =>
+      parseEnv({
+        ...valid,
+        TOKEN_ENC_KEY: Buffer.alloc(16).toString('base64'),
+      }),
+    ).toThrow(/TOKEN_ENC_KEY must be 32 bytes/)
+  })
+
+  it('needs both values of a calendar provider or neither', () => {
+    expect(parseEnv(valid).GOOGLE_CLIENT_ID).toBeUndefined()
+    expect(() => parseEnv({ ...valid, GOOGLE_CLIENT_ID: 'id' })).toThrow(
+      /Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET together/,
     )
   })
 

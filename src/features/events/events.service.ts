@@ -17,4 +17,15 @@ export const EventsService = {
 
   CANCEL: async ({ groupId, eventId }: { groupId: number; eventId: number }) =>
     (await api.delete<MessageResponse>(`${eventsOf(groupId)}/${eventId}`)).data,
+
+  /** Tries again to add the event to the organizer's outside calendar. */
+  RETRY_COPY: async ({
+    groupId,
+    eventId,
+  }: {
+    groupId: number
+    eventId: number
+  }) =>
+    (await api.post<GroupEvent>(`${eventsOf(groupId)}/${eventId}/outside`))
+      .data,
 }

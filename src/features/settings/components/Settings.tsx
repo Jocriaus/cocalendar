@@ -4,17 +4,20 @@ import { Card } from '#/components'
 import { Button } from '#/components/ui/Button'
 import { useSignOut } from '#/features/auth'
 import { ChangePasswordForm } from '#/features/auth/components/ChangePasswordForm'
+import { CalendarConnections } from '#/features/calendars/components/CalendarConnections'
 import { usePageMeta } from '#/hooks/use-page-meta'
 
 export const Settings = () => {
   usePageMeta({
     title: 'Settings',
-    description: 'Your password and the devices you are signed in on.',
+    description:
+      'Your connected calendars, your password and the devices you are signed in on.',
   })
   const { signOutEverywhere } = useSignOut()
 
   return (
     <div className="grid max-w-2xl gap-4">
+      <CalendarConnections />
       <ChangePasswordForm />
 
       <Card
