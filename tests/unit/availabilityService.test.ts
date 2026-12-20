@@ -11,8 +11,13 @@ import { makeUser, setupTestDb } from './helpers/testDb'
 
 setupTestDb()
 
-const entry = (fields: Record<string, unknown>) =>
-  ScheduleEntrySchema.parse({ title: 'Dentist', kind: 'weekly', ...fields })
+const entry = ({ weekday, ...fields }: Record<string, unknown>) =>
+  ScheduleEntrySchema.parse({
+    title: 'Dentist',
+    kind: 'weekly',
+    weekdays: [weekday],
+    ...fields,
+  })[0]
 
 async function groupOf(...people: number[]) {
   const [owner, ...rest] = people

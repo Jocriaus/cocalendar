@@ -216,10 +216,10 @@ describe('busy times from connected calendars', () => {
       ScheduleEntrySchema.parse({
         title: 'Dentist',
         kind: 'weekly',
-        weekday: 0,
+        weekdays: [0],
         startMinute: 540,
         endMinute: 600,
-      }),
+      })[0],
     )
     await fakeCalendar('google', ana, { busy: [block(1, 13)] })
     await fakeCalendar('microsoft', ana, { busy: [block(2, 15)] })

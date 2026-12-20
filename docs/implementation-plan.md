@@ -382,6 +382,11 @@ Ends with the app safe to open to the public.
 | `POST /groups/:id/events/:eventId/outside` | `EVENTS.create`, and only the organizer |
 | `DELETE /groups/:id/events/:eventId` | `EVENTS.cancel_own`; someone else's event also needs `EVENTS.cancel_any` |
 
+## Added after Phase 6
+
+Asked for by the owner on Dec 20, 2026.
+
+- **A weekly entry on several days.** The entry form's single Day list is now a row of seven day toggles, Monday to Sunday. `POST /api/v1/schedule` and `PATCH /api/v1/schedule/:entryId` take `weekdays` (a list) in place of `weekday`, and answer with a list. Each chosen day is saved as its own row, so `schedule_entries` is unchanged and a day can later be edited or deleted alone. The rows are written in one transaction: if any day overlaps another entry, nothing is saved and the 409 names the day. Editing keeps the entry on its own day while that day stays chosen, and adds a copy for each new day.
 
 ## Phase 7: Paid plan (lowest priority)
 

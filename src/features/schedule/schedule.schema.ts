@@ -11,7 +11,7 @@ export const EntryFormSchema = z
       .min(1, 'Enter a title')
       .max(60, 'Use at most 60 characters'),
     repeats: z.boolean(),
-    weekday: z.string(),
+    weekdays: z.array(z.string()),
     date: z.string(),
     start: z.string().min(1, 'Choose a start time'),
     end: z.string().min(1, 'Choose an end time'),
@@ -20,8 +20,8 @@ export const EntryFormSchema = z
   .superRefine((entry, ctx) => {
     const fail = (path: string, message: string) =>
       ctx.addIssue({ code: 'custom', path: [path], message })
-    if (entry.repeats && !/^[0-6]$/.test(entry.weekday))
-      fail('weekday', 'Choose a day of the week')
+    if (entry.repeats && entry.weekdays.length === 0)
+      fail('weekdays', 'Choose at least one day')
     if (!entry.repeats && !isDateText(entry.date)) fail('date', 'Choose a date')
     if (entry.repeats && entry.lastDate && !isDateText(entry.lastDate))
       fail('lastDate', 'Choose a real date, or leave it empty')

@@ -29,10 +29,10 @@ async function personWithSchedule(name: string) {
     ScheduleEntrySchema.parse({
       title: 'Run',
       kind: 'weekly',
-      weekday: 6,
+      weekdays: [6],
       startMinute: 360,
       endMinute: 420,
-    }),
+    })[0],
   )
   return id
 }

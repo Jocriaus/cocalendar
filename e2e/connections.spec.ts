@@ -84,7 +84,7 @@ test.beforeAll(async ({ request }) => {
           data: {
             title: 'Own entry',
             kind: 'weekly',
-            weekday,
+            weekdays: [weekday],
             startMinute,
             endMinute: startMinute + 60,
           },

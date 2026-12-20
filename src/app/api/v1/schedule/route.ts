@@ -2,7 +2,7 @@ import { requireUser } from '#/server/auth/requireUser'
 import { handle, readBody } from '#/server/http'
 import {
   ScheduleEntrySchema,
-  addEntry,
+  addEntries,
   listEntries,
 } from '#/server/schedule/scheduleService'
 
@@ -14,6 +14,6 @@ export const GET = handle(async (request: Request) => {
 
 export const POST = handle(async (request: Request) => {
   const { userId } = await requireUser(request)
-  const entry = await readBody(request, ScheduleEntrySchema)
-  return Response.json(await addEntry(userId, entry), { status: 201 })
+  const entries = await readBody(request, ScheduleEntrySchema)
+  return Response.json(await addEntries(userId, entries), { status: 201 })
 })

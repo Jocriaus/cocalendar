@@ -125,3 +125,31 @@ test('another member sees Monday 9:00 as not free, without the title', async ({
   ).toBeVisible()
   await expect(page.getByText('Dentist')).toHaveCount(0)
 })
+
+test('one weekly entry can fall on several days', async ({ page }) => {
+  await page.goto('/login')
+  await page.getByLabel('Email').fill(cara.email)
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page).toHaveURL(/\/groups$/)
+  await page.getByRole('link', { name: 'My schedule' }).click()
+  await page.getByRole('button', { name: 'Next week' }).click()
+
+  await page.getByRole('button', { name: 'Add entry' }).click()
+  const dialog = page.getByRole('dialog')
+  const day = (name: string) => dialog.getByRole('button', { name })
+  // The week on show starts on Monday, so Monday comes picked.
+  await expect(day('Monday')).toHaveAttribute('aria-pressed', 'true')
+  await dialog.getByLabel('Title').fill('Gym')
+
+  await day('Monday').click()
+  await dialog.getByRole('button', { name: 'Add entry' }).click()
+  await expect(dialog.getByText('Choose at least one day')).toBeVisible()
+
+  for (const name of ['Monday', 'Wednesday', 'Friday']) await day(name).click()
+  await dialog.getByRole('button', { name: 'Add entry' }).click()
+  await expect(
+    page.getByText('Added to your schedule on 3 days.'),
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: /Gym/ })).toHaveCount(3)
+})

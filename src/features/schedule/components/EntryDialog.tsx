@@ -7,8 +7,8 @@ import {
   Checkbox,
   FormModal,
   Input,
-  Select,
   TimePicker,
+  ToggleGroup,
 } from '#/components'
 import { WEEKDAY_LABELS, WEEKDAYS } from '#/helpers/schedule.helpers'
 import { useMutationTools } from '#/hooks'
@@ -17,7 +17,7 @@ import { minutesToTime, timeToMinutes } from '#/features/availability/week'
 import { useDeleteEntryMutation, useSaveEntryMutation } from '../schedule.query'
 import type { EntryForm } from '../schedule.schema'
 import { EntryFormSchema } from '../schedule.schema'
-import type { EntryInput, ScheduleEntry } from '../schedule.types'
+import type { EntryBody, ScheduleEntry } from '../schedule.types'
 
 /** What the dialog opens on: a time picked on the grid, or an entry. */
 export type EntryDraft = {
@@ -27,9 +27,15 @@ export type EntryDraft = {
   entry?: ScheduleEntry
 }
 
+// Short names fit all seven on one row of a phone; readers hear the full one.
 const WEEKDAY_OPTIONS = WEEKDAYS.map((day, index) => ({
   value: String(index),
-  label: WEEKDAY_LABELS[day],
+  label: (
+    <>
+      <span aria-hidden="true">{day}</span>
+      <span className="sr-only">{WEEKDAY_LABELS[day]}</span>
+    </>
+  ),
 }))
 
 function defaultsFor({ date, start, end, entry }: EntryDraft): EntryForm {
@@ -37,7 +43,7 @@ function defaultsFor({ date, start, end, entry }: EntryDraft): EntryForm {
     return {
       title: '',
       repeats: true,
-      weekday: String(weekdayOf(date)),
+      weekdays: [String(weekdayOf(date))],
       date,
       start: minutesToTime(start),
       end: minutesToTime(end),
@@ -46,7 +52,7 @@ function defaultsFor({ date, start, end, entry }: EntryDraft): EntryForm {
   return {
     title: entry.title,
     repeats: entry.kind === 'weekly',
-    weekday: String(entry.weekday ?? weekdayOf(date)),
+    weekdays: [String(entry.weekday ?? weekdayOf(date))],
     date: entry.date ?? date,
     start: minutesToTime(entry.startMinute),
     end: minutesToTime(entry.endMinute),
@@ -68,10 +74,12 @@ export function EntryDialog({
   const busy = save.isPending || remove.isPending
 
   const onSubmit = async (values: EntryForm) => {
-    const body: EntryInput = {
+    const body: EntryBody = {
       title: values.title,
       kind: values.repeats ? 'weekly' : 'once',
-      weekday: values.repeats ? Number(values.weekday) : null,
+      weekdays: values.repeats
+        ? values.weekdays.map(Number).sort((a, b) => a - b)
+        : [],
       date: values.repeats ? null : values.date,
       startMinute: timeToMinutes(values.start) ?? 0,
       endMinute: timeToMinutes(values.end, true) ?? 0,
@@ -83,7 +91,16 @@ export function EntryDialog({
       id: entry?.id,
     })
     if (!outcome.success) return toast.error(outcome.message)
-    toast.success(entry ? 'Entry saved.' : 'Added to your schedule.')
+    const days = Math.max(1, body.weekdays.length)
+    toast.success(
+      entry
+        ? days > 1
+          ? `Entry saved on ${days} days.`
+          : 'Entry saved.'
+        : days > 1
+          ? `Added to your schedule on ${days} days.`
+          : 'Added to your schedule.',
+    )
     onClose()
   }
 
@@ -127,16 +144,23 @@ export function EntryDialog({
             <Input
               name="title"
               label="Title"
-              placeholder="For example, Math class or work shift"
+              placeholder="Math class or work shift"
               autoComplete="off"
             />
             <Checkbox name="repeats" label="Repeats every week" />
             {repeats ? (
-              <Select
-                name="weekday"
-                label="Day"
+              <ToggleGroup
+                name="weekdays"
+                label="Days"
+                multiple
                 options={WEEKDAY_OPTIONS}
-                placeholder="Choose a day"
+                description={
+                  entry
+                    ? 'Days you add get their own copy of this entry.'
+                    : 'Each day you pick is saved as its own entry.'
+                }
+                groupClassName="grid grid-cols-7 gap-1.5"
+                itemClassName="min-w-0 px-0"
               />
             ) : (
               <Input

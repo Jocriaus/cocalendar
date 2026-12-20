@@ -8,6 +8,11 @@ export type { DateTimePickerProps } from './DateTimePicker'
 export type { TimePickerProps } from './TimePicker'
 export type { CheckboxProps } from './Checkbox'
 export type {
+  ToggleGroupFieldProps,
+  ToggleOption,
+  ToggleValue,
+} from './ToggleGroup'
+export type {
   SelectProps,
   SelectOption,
   SelectGroupOption,
@@ -21,6 +26,7 @@ export { Modal } from './Modal'
 export { Card } from './Card'
 export { Input } from './Input'
 export { Checkbox } from './Checkbox'
+export { ToggleGroup } from './ToggleGroup'
 export { Select } from './Select'
 export { MultiSelect } from './MultiSelect'
 export type {

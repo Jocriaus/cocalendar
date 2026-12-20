@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { HttpError } from '#/server/http'
 import {
   ScheduleEntrySchema,
+  addEntries,
   addEntry,
   deleteEntry,
+  editEntries,
   editEntry,
   listEntries,
 } from '#/server/schedule/scheduleService'
@@ -11,15 +13,18 @@ import { makeUser, setupTestDb } from './helpers/testDb'
 
 setupTestDb()
 
-const weekly = (weekday: number, start: number, end: number, extra = {}) =>
+const weeklyOn = (weekdays: number[], start: number, end: number, extra = {}) =>
   ScheduleEntrySchema.parse({
     title: 'Class',
     kind: 'weekly',
-    weekday,
+    weekdays,
     startMinute: start,
     endMinute: end,
     ...extra,
   })
+
+const weekly = (weekday: number, start: number, end: number, extra = {}) =>
+  weeklyOn([weekday], start, end, extra)[0]
 
 const once = (date: string, start: number, end: number) =>
   ScheduleEntrySchema.parse({
@@ -28,7 +33,7 @@ const once = (date: string, start: number, end: number) =>
     date,
     startMinute: start,
     endMinute: end,
-  })
+  })[0]
 
 const refusal = (promise: Promise<unknown>) =>
   promise.then(
@@ -41,7 +46,7 @@ describe('schedule entries', () => {
     const backwards = ScheduleEntrySchema.safeParse({
       title: 'Gym',
       kind: 'weekly',
-      weekday: 0,
+      weekdays: [0],
       startMinute: 600,
       endMinute: 540,
     })
@@ -62,12 +67,72 @@ describe('schedule entries', () => {
         title: 'Trip',
         kind: 'once',
         date: '2026-12-24',
-        weekday: 3,
+        weekdays: [3],
         startMinute: 0,
         endMinute: 60,
         lastDate: '2027-01-01',
       }),
-    ).toMatchObject({ weekday: null, lastDate: null, date: '2026-12-24' })
+    ).toEqual([
+      expect.objectContaining({
+        weekday: null,
+        lastDate: null,
+        date: '2026-12-24',
+      }),
+    ])
+  })
+
+  it('refuses a weekly entry with no day or the same day twice', () => {
+    const base = {
+      title: 'Gym',
+      kind: 'weekly',
+      startMinute: 540,
+      endMinute: 600,
+    }
+    expect(
+      ScheduleEntrySchema.safeParse({ ...base, weekdays: [] }).success,
+    ).toBe(false)
+    expect(ScheduleEntrySchema.safeParse(base).success).toBe(false)
+    expect(
+      ScheduleEntrySchema.safeParse({ ...base, weekdays: [2, 2] }).success,
+    ).toBe(false)
+  })
+
+  it('adds one entry per chosen day, or none when one day clashes', async () => {
+    const person = await makeUser()
+    const rows = await addEntries(person, weeklyOn([0, 2, 4], 540, 600))
+    expect(rows.map((row) => row.weekday)).toEqual([0, 2, 4])
+
+    await addEntry(person, weekly(5, 570, 630))
+    // Thursday is free but Saturday clashes, so neither is saved.
+    const clash = await refusal(addEntries(person, weeklyOn([3, 5], 540, 600)))
+    expect(clash).toMatchObject({ status: 409, code: 'schedule_overlap' })
+    expect((clash as HttpError).message).toContain('on Saturday')
+    expect(await listEntries(person)).toHaveLength(4)
+  })
+
+  it('keeps an edited entry on its day and copies it to added days', async () => {
+    const person = await makeUser()
+    const entry = await addEntry(person, weekly(1, 540, 600))
+
+    const saved = await editEntries(
+      person,
+      entry.id,
+      weeklyOn([1, 3], 600, 660),
+    )
+    expect(saved[0]).toMatchObject({
+      id: entry.id,
+      weekday: 1,
+      startMinute: 600,
+    })
+    expect(saved[1]).toMatchObject({ weekday: 3, startMinute: 600 })
+    expect(saved[1].id).not.toBe(entry.id)
+
+    // With its own day dropped, the entry moves to the first chosen day.
+    const moved = await editEntries(person, entry.id, weeklyOn([0], 600, 660))
+    expect(moved).toEqual([
+      expect.objectContaining({ id: entry.id, weekday: 0 }),
+    ])
+    expect(await listEntries(person)).toHaveLength(2)
   })
 
   it('refuses an entry that overlaps another of the same person', async () => {

@@ -37,7 +37,7 @@ test.beforeAll(async ({ request }) => {
     data: {
       title: 'Dentist',
       kind: 'weekly',
-      weekday: 0,
+      weekdays: [0],
       startMinute: 540,
       endMinute: 600,
     },
