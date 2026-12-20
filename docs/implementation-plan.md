@@ -350,6 +350,10 @@ Ends with the app safe to open to the public.
 
 **Closing test, `e2e/account-deletion.spec.ts`:** a member deletes their account and disappears from the group’s members and availability; an owner is told to hand the group over first. Last check of the whole build, by hand, after everything else passes and the SMTP account is supplied: set the SMTP variables on Vercel, request a password reset on cocalendar.vercel.app, confirm the email arrives and the link sets a new password.
 
+### As built
+
+- **Account deletion** is `POST /api/v1/auth/delete-account` with `{ password }`, a cookie route that also clears the refresh cookie. Every event the person organized is deleted, past ones too, so no row names them; upcoming ones are first removed from their outside calendar. Invite links they made are deleted. Rate-limit rows are keyed by email, not by account, and go with the daily purge.
+
 ## Phase 7: Paid plan (lowest priority)
 
 Started only once the app is in use. Until then `users.plan` is changed by hand and everything above works.
