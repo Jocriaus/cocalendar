@@ -10,6 +10,9 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/unit/**/*.test.{ts,tsx}', 'src/**/*.test.{ts,tsx}'],
+    // Gives each test file its own database file.
+    setupFiles: ['tests/unit/setup.ts'],
+    globalSetup: ['tests/unit/globalSetup.ts'],
     // Test-only values so modules that read env can load.
     env: {
       NODE_ENV: 'test',

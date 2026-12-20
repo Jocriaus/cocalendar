@@ -5,6 +5,7 @@ import {
   primaryKey,
   sqliteTable,
   text,
+  uniqueIndex,
 } from 'drizzle-orm/sqlite-core'
 
 // All times are UTC ISO text.
@@ -78,4 +79,55 @@ export const rateLimits = sqliteTable(
     count: integer('count').notNull(),
   },
   (table) => [primaryKey({ columns: [table.key, table.windowStart] })],
+)
+
+export const groups = sqliteTable('groups', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  ownerId: integer('owner_id')
+    .notNull()
+    .references(() => users.id),
+  // The zone the group's week is drawn in.
+  timeZone: text('time_zone').notNull().default('UTC'),
+  createdAt: text('created_at').notNull().default(now),
+  updatedAt: text('updated_at').notNull().default(now),
+})
+
+export const GROUP_ROLES = ['owner', 'admin', 'member'] as const
+
+export const groupMembers = sqliteTable(
+  'group_members',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    groupId: integer('group_id')
+      .notNull()
+      .references(() => groups.id, { onDelete: 'cascade' }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role', { enum: GROUP_ROLES }).notNull(),
+    joinedAt: text('joined_at').notNull().default(now),
+  },
+  (table) => [
+    uniqueIndex('group_members_user_group_idx').on(table.userId, table.groupId),
+    index('group_members_group_idx').on(table.groupId),
+  ],
+)
+
+export const groupInvites = sqliteTable(
+  'group_invites',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    groupId: integer('group_id')
+      .notNull()
+      .references(() => groups.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull().unique(),
+    createdBy: integer('created_by')
+      .notNull()
+      .references(() => users.id),
+    expiresAt: text('expires_at').notNull(),
+    revokedAt: text('revoked_at'),
+    createdAt: text('created_at').notNull().default(now),
+  },
+  (table) => [index('group_invites_group_idx').on(table.groupId)],
 )
