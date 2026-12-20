@@ -8,6 +8,13 @@
       "when": 1797723039563,
       "tag": "0000_lucky_emma_frost",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797723681295,
+      "tag": "0001_loose_sage",
+      "breakpoints": true
     }
   ]
 }
