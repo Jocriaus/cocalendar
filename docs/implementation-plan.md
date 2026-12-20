@@ -35,12 +35,13 @@ cocalendar/
     (app)/groups/[groupId]/page.tsx     the group week
     (app)/groups/[groupId]/members/page.tsx
     (app)/settings/page.tsx             connected calendars, password, sessions, delete account
-    join/[token]/page.tsx               invite link landing
+    (guest)/join/[token]/page.tsx       invite link landing, open whether signed in or not
     api/v1/auth/login/route.ts          plus register, forgot-password, reset-password, change-password
     api/v1/calendars/[provider]/connect/route.ts   plus callback, disconnect
     api/v1/auth/refresh/route.ts        also logout, logout-all
     api/v1/user/me/route.ts
     api/v1/groups/...                   groups, members, invites, availability, events
+    api/v1/invites/[token]/route.ts     invite preview, plus accept; the link is the grant
   src/
     server/
       db/schema.ts  db/client.ts
