@@ -353,6 +353,8 @@ Ends with the app safe to open to the public.
 ### As built
 
 - **Account deletion** is `POST /api/v1/auth/delete-account` with `{ password }`, a cookie route that also clears the refresh cookie. Every event the person organized is deleted, past ones too, so no row names them; upcoming ones are first removed from their outside calendar. Invite links they made are deleted. Rate-limit rows are keyed by email, not by account, and go with the daily purge.
+- **Headers** are set in `next.config.ts` for every path: a content security policy, HSTS, `nosniff`, `X-Frame-Options: DENY`, a referrer policy and a permissions policy. The policy allows inline scripts because Cache Components prerenders a static shell that a per-request nonce cannot reach. Development also allows `eval`, and production adds `upgrade-insecure-requests`. Checked on a local production build; `curl -I` on the Vercel address waits for the deploy.
+- **The production build** now finishes. Route handlers rethrow Next's own errors (`unstable_rethrow`), so a handler that reads the request is never saved as a static answer, and the guest layout sits in Suspense because `/join/[token]` knows its path only per request.
 
 ## Phase 7: Paid plan (lowest priority)
 
