@@ -46,6 +46,13 @@ describe('parseEnv', () => {
     )
   })
 
+  it('leaves CRON_SECRET optional but refuses a short one', () => {
+    expect(parseEnv(valid).CRON_SECRET).toBeUndefined()
+    expect(() => parseEnv({ ...valid, CRON_SECRET: 'short' })).toThrow(
+      /CRON_SECRET must be at least 32 characters/,
+    )
+  })
+
   it('refuses the fake calendar provider in production', () => {
     expect(() =>
       parseEnv({ ...valid, NODE_ENV: 'production', CALENDAR_PROVIDER: 'fake' }),

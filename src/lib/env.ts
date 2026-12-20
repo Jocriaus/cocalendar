@@ -58,6 +58,12 @@ const schema = z
     MICROSOFT_CLIENT_ID: optional,
     MICROSOFT_CLIENT_SECRET: optional,
     CALENDAR_PROVIDER: z.enum(['real', 'fake']).default('real'),
+    // Vercel sends it as a bearer token with the daily purge. Without it the
+    // purge route refuses every call.
+    CRON_SECRET: optional.refine(
+      (value) => !value || value.length >= MIN_SECRET_LENGTH,
+      `CRON_SECRET must be at least ${MIN_SECRET_LENGTH} characters`,
+    ),
     SMTP_HOST: optional,
     SMTP_PORT: z.coerce.number().int().positive().optional(),
     SMTP_USER: optional,
