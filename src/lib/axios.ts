@@ -55,10 +55,12 @@ let refreshRequest: { version: number; promise: Promise<void> } | null = null
 
 // The routes that set or clear the refresh cookie.
 const isAuthMutation = (url: string | undefined) =>
-  /\/auth\/(register|login|refresh|logout|logout-all)(?:[/?]|$)/.test(url ?? '')
+  /\/auth\/(register|login|refresh|logout|logout-all|delete-account)(?:[/?]|$)/.test(
+    url ?? '',
+  )
 
-const isLogoutAll = (url: string | undefined) =>
-  /\/auth\/logout-all(?:[/?]|$)/.test(url ?? '')
+const needsBearer = (url: string | undefined) =>
+  /\/auth\/(logout-all|delete-account)(?:[/?]|$)/.test(url ?? '')
 
 const isRefreshInProgress = (error: unknown) =>
   axios.isAxiosError<{ code?: unknown } | null | undefined>(error) &&
@@ -156,8 +158,9 @@ api.interceptors.request.use((config: SessionRequestConfig) => {
     throw new CanceledError('Authentication is changing')
   }
 
-  // logout-all is the one cookie route that also needs the bearer token.
-  if (!isAuthMutation(config.url) || isLogoutAll(config.url)) {
+  // logout-all and delete-account are the cookie routes that also need the
+  // bearer token.
+  if (!isAuthMutation(config.url) || needsBearer(config.url)) {
     const accessToken = getStoredAccessToken()
     config.headers.set(
       'Authorization',

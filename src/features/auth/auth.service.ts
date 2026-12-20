@@ -1,6 +1,7 @@
 import { api } from '#/lib/axios'
 import type {
   ChangePasswordDto,
+  DeleteAccountDto,
   ForgotPasswordDto,
   LoginDto,
   RegisterDto,
@@ -41,4 +42,7 @@ export const AuthService = {
   /** Ends every session of the account, this one included. */
   LOGOUT_ALL: async (): Promise<MessageResponse> =>
     (await api.post<MessageResponse>('/v1/auth/logout-all', {})).data,
+
+  DELETE_ACCOUNT: async (body: DeleteAccountDto): Promise<MessageResponse> =>
+    (await api.post<MessageResponse>('/v1/auth/delete-account', body)).data,
 }

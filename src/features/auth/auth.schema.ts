@@ -75,6 +75,12 @@ export type ChangePasswordForm = z.infer<typeof ChangePasswordSchema>
 
 export type ChangePasswordDto = Omit<ChangePasswordForm, 'confirmPassword'>
 
+export const DeleteAccountSchema = z.object({
+  password: z.string().min(1, 'Enter your password'),
+})
+
+export type DeleteAccountDto = z.infer<typeof DeleteAccountSchema>
+
 /** What one tab tells the others through localStorage. */
 export const SessionChangeSchema = z.object({
   id: z.string(),

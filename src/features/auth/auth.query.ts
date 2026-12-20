@@ -11,6 +11,7 @@ import { refreshSession } from '#/lib/axios'
 import { AuthService } from './auth.service'
 import type {
   ChangePasswordDto,
+  DeleteAccountDto,
   ForgotPasswordDto,
   LoginDto,
   RegisterDto,
@@ -91,6 +92,20 @@ export const useLogoutAllMutation = () => {
       // other devices are still signed in, so this one stays signed in too.
       if (isAccessTokenExpiring()) await refreshSession()
       const response = await AuthService.LOGOUT_ALL()
+      endSession('logout', client)
+      return response
+    },
+  })
+}
+
+export const useDeleteAccountMutation = () => {
+  const client = useQueryClient()
+  return useMutation<MessageResponse, AxiosError, DeleteAccountDto>({
+    mutationKey: authKeys.all,
+    scope: { id: SCOPE_ID },
+    mutationFn: async (body): Promise<MessageResponse> => {
+      if (isAccessTokenExpiring()) await refreshSession()
+      const response = await AuthService.DELETE_ACCOUNT(body)
       endSession('logout', client)
       return response
     },

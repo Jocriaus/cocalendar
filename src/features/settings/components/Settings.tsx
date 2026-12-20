@@ -4,6 +4,7 @@ import { Card } from '#/components'
 import { Button } from '#/components/ui/Button'
 import { useSignOut } from '#/features/auth'
 import { ChangePasswordForm } from '#/features/auth/components/ChangePasswordForm'
+import { DeleteAccountForm } from '#/features/auth/components/DeleteAccountForm'
 import { CalendarConnections } from '#/features/calendars/components/CalendarConnections'
 import { usePageMeta } from '#/hooks/use-page-meta'
 
@@ -11,7 +12,7 @@ export const Settings = () => {
   usePageMeta({
     title: 'Settings',
     description:
-      'Your connected calendars, your password and the devices you are signed in on.',
+      'Your connected calendars, your password, the devices you are signed in on, and deleting your account.',
   })
   const { signOutEverywhere } = useSignOut()
 
@@ -34,6 +35,8 @@ export const Settings = () => {
         }
         contentClassName="hidden"
       />
+
+      <DeleteAccountForm />
     </div>
   )
 }
