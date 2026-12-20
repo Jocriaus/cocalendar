@@ -1,5 +1,6 @@
 import type { PointerEvent, ReactNode } from 'react'
 import { useEffect, useRef, useState } from 'react'
+import { format } from 'date-fns'
 import { cn } from 'cn'
 import {
   WEEKDAYS,
@@ -34,6 +35,20 @@ export interface WeeklyCalendarProps<T extends TimedSlot & SlotLayout> {
   onSlotSelect?: (day: number, start: number, end: number) => void
   /** Length of a click without a drag, and of the hover outline. @default 60 */
   defaultMinutes?: number
+  /** 'YYYY-MM-DD' per column, indexed like WEEKDAYS, shown in the header. */
+  dates?: readonly string[]
+  /** The column to mark as today. */
+  today?: string
+  /**
+   * Drawn behind the blocks in each hour of each column, such as how many
+   * people are free. It never takes the pointer, so dragging still works.
+   */
+  renderHour?: (day: number, start: number, end: number) => ReactNode
+}
+
+const dateOf = (date: string) => {
+  const [year, month, day] = date.split('-').map(Number)
+  return new Date(year, month - 1, day)
 }
 
 /** The grid step the pointer snaps to, in minutes. */
@@ -107,6 +122,9 @@ export function WeeklyCalendar<T extends TimedSlot & SlotLayout>({
   emptyContent,
   onSlotSelect,
   defaultMinutes = 60,
+  dates,
+  today,
+  renderHour,
 }: WeeklyCalendarProps<T>) {
   const [hover, setHover] = useState<{ day: number; minutes: number } | null>(
     null,
@@ -211,23 +229,53 @@ export function WeeklyCalendar<T extends TimedSlot & SlotLayout>({
           className="sticky top-0 z-20 grid border-b border-border bg-card"
           style={{ gridTemplateColumns: columns }}
         >
-          <div aria-hidden="true" />
-          {days.map((day) => (
-            <div
-              key={day}
-              className="border-l border-border/60 py-2 text-center"
-            >
-              <span className="text-sm font-semibold">{WEEKDAYS[day]}</span>
-              <span className="sr-only">{WEEKDAY_LABELS[WEEKDAYS[day]]}</span>
-            </div>
-          ))}
+          {/* The time column stays put while the days scroll sideways. */}
+          <div aria-hidden="true" className="sticky left-0 z-30 bg-card" />
+          {days.map((day) => {
+            const date = dates?.[day]
+            const isToday = Boolean(date && date === today)
+            return (
+              <div
+                key={day}
+                className="border-l border-border/60 py-2 text-center"
+              >
+                <span className="text-sm font-semibold">{WEEKDAYS[day]}</span>
+                {date ? (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'ml-1.5 inline-flex min-w-6 justify-center rounded-full px-1 text-sm tabular-nums text-muted-foreground',
+                        isToday &&
+                          'bg-primary font-semibold text-primary-foreground',
+                      )}
+                    >
+                      {format(dateOf(date), 'd')}
+                    </span>
+                    <span className="sr-only">
+                      {format(dateOf(date), 'EEEE, MMMM d')}
+                      {isToday ? ', today' : ''}
+                    </span>
+                  </>
+                ) : (
+                  <span className="sr-only">
+                    {WEEKDAY_LABELS[WEEKDAYS[day]]}
+                  </span>
+                )}
+              </div>
+            )
+          })}
         </div>
 
         <div
           className="relative grid py-3"
           style={{ gridTemplateColumns: columns }}
         >
-          <div className="relative" style={{ height }} aria-hidden="true">
+          <div
+            className="sticky left-0 z-20 bg-card"
+            style={{ height }}
+            aria-hidden="true"
+          >
             {hours.map((hour) => (
               <span
                 key={hour}
@@ -244,6 +292,7 @@ export function WeeklyCalendar<T extends TimedSlot & SlotLayout>({
             return (
               <div
                 key={day}
+                data-day={WEEKDAYS[day]}
                 className={cn(
                   'relative border-l border-border/60',
                   interactive && 'cursor-cell touch-none select-none',
@@ -283,6 +332,16 @@ export function WeeklyCalendar<T extends TimedSlot & SlotLayout>({
                     : undefined
                 }
               >
+                {renderHour &&
+                  hours.slice(0, -1).map((hour, index) => (
+                    <div
+                      key={hour}
+                      className="pointer-events-none absolute inset-x-0"
+                      style={{ top: index * hourHeight, height: hourHeight }}
+                    >
+                      {renderHour(day, hour * 60, hour * 60 + 60)}
+                    </div>
+                  ))}
                 {outline && (
                   <div
                     aria-hidden="true"

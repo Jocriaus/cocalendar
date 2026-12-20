@@ -47,7 +47,7 @@ export function GroupActions({
     const confirmed = await confirm({
       title: `Leave ${group.name}?`,
       message:
-        'Your free and busy times stop showing to this group at once. You need a new invite link to come back.',
+        'Your free and busy times stop showing to this group at once, and you come off its upcoming events. You need a new invite link to come back.',
       confirmLabel: 'Leave group',
       variant: 'destructive',
     })
@@ -62,7 +62,7 @@ export function GroupActions({
     const confirmed = await confirm({
       title: `Delete ${group.name}?`,
       message:
-        'The group, its members list and its invite links are removed for everyone. This cannot be undone.',
+        'The group, its members list, invite links and events are removed for everyone. This cannot be undone.',
       confirmLabel: 'Delete group',
       variant: 'destructive',
     })

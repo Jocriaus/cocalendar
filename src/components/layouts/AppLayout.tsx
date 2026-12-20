@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { useIsMutating } from '@tanstack/react-query'
-import { UsersRound } from 'lucide-react'
+import { CalendarClock, UsersRound } from 'lucide-react'
 import {
   SessionErrorScreen,
   authKeys,
@@ -19,6 +19,7 @@ import { AuthLayout } from './AuthLayout'
 // Only pages that exist are listed; later phases add theirs.
 const NAV_ITEMS: NavItem[] = [
   { href: '/groups', label: 'My groups', icon: UsersRound },
+  { href: '/schedule', label: 'My schedule', icon: CalendarClock },
 ]
 
 /** Pages for signed-in people: checks the session, then draws the shell. */

@@ -1,7 +1,7 @@
 'use client'
 
-import { CalendarDays } from 'lucide-react'
-import { Empty, PageHeader } from '#/components'
+import { PageHeader } from '#/components'
+import { GroupWeek } from '#/features/availability/components/GroupWeek'
 import { usePageMeta } from '#/hooks/use-page-meta'
 import { memberCountLabel } from '../groups.labels'
 import type { GroupDetail } from '../groups.types'
@@ -26,15 +26,10 @@ function GroupHome({ group }: { group: GroupDetail }) {
     <>
       <PageHeader
         header={group.name}
-        description={`${memberCountLabel(group.memberCount)}. Times are shown in ${group.timeZone}.`}
+        description={memberCountLabel(group.memberCount)}
         action={<GroupActions group={group} />}
       />
-      <Empty
-        icon={CalendarDays}
-        title="Nothing planned yet"
-        description="Events booked in this group show up here."
-        variant="dashed"
-      />
+      <GroupWeek group={group} />
     </>
   )
 }
