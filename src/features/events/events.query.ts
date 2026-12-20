@@ -8,13 +8,14 @@ export const eventKeys = {
   group: (groupId: number) => [...eventKeys.all, groupId] as const,
   week: (groupId: number, week: string) =>
     [...eventKeys.group(groupId), week] as const,
+  own: (week: string) => [...eventKeys.all, 'own', week] as const,
 }
 
 // An event makes the people going busy in every group they are in, so every
-// group's availability is read again.
-const refreshAfterBooking = (client: QueryClient, groupId: number) =>
+// group's availability and everyone's own list are read again.
+const refreshAfterBooking = (client: QueryClient) =>
   Promise.all([
-    client.invalidateQueries({ queryKey: eventKeys.group(groupId) }),
+    client.invalidateQueries({ queryKey: eventKeys.all }),
     client.invalidateQueries({ queryKey: availabilityKeys.all }),
   ])
 
@@ -24,11 +25,17 @@ export const useEventsQuery = (groupId: number, week: string) =>
     queryFn: () => EventsService.LIST({ groupId, week }),
   })
 
+export const useOwnEventsQuery = (week: string) =>
+  useQuery({
+    queryKey: eventKeys.own(week),
+    queryFn: () => EventsService.OWN(week),
+  })
+
 export const useCreateEventMutation = () => {
   const client = useQueryClient()
   return useMutation({
     mutationFn: EventsService.CREATE,
-    onSuccess: (_data, { groupId }) => refreshAfterBooking(client, groupId),
+    onSuccess: () => refreshAfterBooking(client),
   })
 }
 
@@ -36,6 +43,6 @@ export const useCancelEventMutation = () => {
   const client = useQueryClient()
   return useMutation({
     mutationFn: EventsService.CANCEL,
-    onSuccess: (_data, { groupId }) => refreshAfterBooking(client, groupId),
+    onSuccess: () => refreshAfterBooking(client),
   })
 }

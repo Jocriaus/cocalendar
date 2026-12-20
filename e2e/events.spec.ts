@@ -98,6 +98,18 @@ test('the guest sees the event with its place and both names', async ({
   await expect(detail.getByText('Going (2)')).toBeVisible()
   await expect(detail.getByText(ana.name)).toBeVisible()
   await expect(detail.getByText(ben.name)).toHaveCount(2)
+  await page.keyboard.press('Escape')
+
+  // Her own schedule shows it too, with the group it belongs to.
+  await page.getByRole('link', { name: 'My schedule' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'My schedule', level: 1 }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Next week' }).click()
+  const own = page.getByRole('button', { name: /Review/ })
+  await expect(own).toContainText('Study group')
+  await own.click()
+  await expect(page.getByRole('dialog').getByText('Rm 204')).toBeVisible()
 })
 
 test('the guest cannot be booked at that time in another group', async ({

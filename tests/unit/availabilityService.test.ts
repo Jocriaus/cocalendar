@@ -88,17 +88,22 @@ describe('group availability', () => {
     expect(after.members[0].blocks[0].start).toBe('2026-03-09T13:00:00.000Z')
   })
 
-  it('counts events a member is going to, merged with their entries', async () => {
+  it('counts events a member is going to, joined to entries they touch', async () => {
     const eve = await makeUser('Eve')
     const groupId = await groupOf(eve)
     await addEntry(eve, entry({ weekday: 0, startMinute: 540, endMinute: 600 }))
-    await createEvent(groupId, eve, {
-      title: 'Planning',
-      location: 'Room 1',
-      start: '2026-12-21T09:30:00.000Z',
-      end: '2026-12-21T11:00:00.000Z',
-      guestIds: [],
-    })
+    await createEvent(
+      groupId,
+      eve,
+      {
+        title: 'Planning',
+        location: 'Room 1',
+        start: '2026-12-21T10:00:00.000Z',
+        end: '2026-12-21T11:00:00.000Z',
+        guestIds: [],
+      },
+      new Date('2026-12-01T00:00:00Z'),
+    )
     const week = await groupAvailability(groupId, '2026-12-21', 'UTC')
     expect(week.members[0].blocks).toEqual([
       { start: '2026-12-21T09:00:00.000Z', end: '2026-12-21T11:00:00.000Z' },

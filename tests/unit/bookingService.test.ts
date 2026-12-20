@@ -5,6 +5,7 @@ import {
   cancelEvent,
   createEvent,
   listEvents,
+  listOwnEvents,
 } from '#/server/events/bookingService'
 import type { NewEvent } from '#/server/events/bookingService'
 import { changeRole, createGroup } from '#/server/groups/groupService'
@@ -16,6 +17,9 @@ import {
 import { makeUser, setupTestDb } from './helpers/testDb'
 
 setupTestDb()
+
+// Bookings are for 24 December 2026, so 'now' is fixed before it.
+const NOW = new Date('2026-12-01T00:00:00Z')
 
 /** Someone with a schedule: busy early on Sundays only. */
 async function personWithSchedule(name: string) {
@@ -61,7 +65,7 @@ describe('booking', () => {
     const ana = await personWithSchedule('Ana')
     const groupId = await groupOf(owner, ana)
 
-    const event = await createEvent(groupId, owner, slot([ana]))
+    const event = await createEvent(groupId, owner, slot([ana]), NOW)
     expect(event).toMatchObject({ title: 'Review', location: 'Rm 204' })
     expect(event.attendees.map((person) => person.userId)).toEqual([owner, ana])
   })
@@ -76,8 +80,10 @@ describe('booking', () => {
       where: (groups, { eq }) => eq(groups.id, first),
     })
 
-    await createEvent(first, organizer.ownerId, slot([ana]))
-    const error = await refusal(createEvent(second, otherOwner, slot([ana])))
+    await createEvent(first, organizer.ownerId, slot([ana]), NOW)
+    const error = await refusal(
+      createEvent(second, otherOwner, slot([ana]), NOW),
+    )
     expect(error).toMatchObject({
       status: 409,
       code: 'attendees_changed',
@@ -94,8 +100,8 @@ describe('booking', () => {
     const groupB = await groupOf(ownerB, ben)
 
     const results = await Promise.allSettled([
-      createEvent(groupA, ownerA, slot([ben], 14)),
-      createEvent(groupB, ownerB, slot([ben], 14)),
+      createEvent(groupA, ownerA, slot([ben], 14), NOW),
+      createEvent(groupB, ownerB, slot([ben], 14), NOW),
     ])
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
     const [rejected] = results.filter((r) => r.status === 'rejected')
@@ -114,7 +120,7 @@ describe('booking', () => {
     )
     expect(free.has(newcomer)).toBe(false)
     expect(
-      await refusal(createEvent(groupId, owner, slot([newcomer]))),
+      await refusal(createEvent(groupId, owner, slot([newcomer]), NOW)),
     ).toMatchObject({ code: 'attendees_changed' })
   })
 
@@ -123,7 +129,7 @@ describe('booking', () => {
     const ana = await personWithSchedule('Ana')
     const ben = await personWithSchedule('Ben')
     const groupId = await groupOf(owner, ana, ben)
-    const event = await createEvent(groupId, ana, slot([ben]))
+    const event = await createEvent(groupId, ana, slot([ben]), NOW)
 
     expect(await refusal(cancelEvent(ben, groupId, event.id))).toMatchObject({
       status: 403,
@@ -146,7 +152,62 @@ describe('booking', () => {
     )
     expect(free).toEqual(new Set([owner, ana, ben]))
 
-    const own = await createEvent(groupId, ana, slot([]))
+    const own = await createEvent(groupId, ana, slot([]), NOW)
     await cancelEvent(ana, groupId, own.id)
+  })
+
+  it('refuses a time that has started', async () => {
+    const owner = await personWithSchedule('Owner')
+    const groupId = await groupOf(owner)
+    const late = new Date('2026-12-24T10:30:00Z')
+    expect(
+      await refusal(createEvent(groupId, owner, slot([]), late)),
+    ).toMatchObject({ status: 422, code: 'event_in_past' })
+  })
+
+  it('refuses an organizer who is busy then, but not one with no schedule', async () => {
+    const owner = await personWithSchedule('Owner')
+    const newcomer = await makeUser('Newcomer')
+    const groupId = await groupOf(owner, newcomer)
+    await createEvent(groupId, owner, slot([], 16), NOW)
+    expect(
+      await refusal(createEvent(groupId, owner, slot([], 16), NOW)),
+    ).toMatchObject({ status: 409, code: 'organizer_busy' })
+    // Sunday 6:00, inside the owner's weekly entry.
+    expect(
+      await refusal(
+        createEvent(
+          groupId,
+          owner,
+          {
+            ...slot([]),
+            start: '2026-12-27T06:00:00.000Z',
+            end: '2026-12-27T07:00:00.000Z',
+          },
+          NOW,
+        ),
+      ),
+    ).toMatchObject({ code: 'organizer_busy' })
+    const theirs = await createEvent(groupId, newcomer, slot([], 18), NOW)
+    expect(theirs.organizer.userId).toBe(newcomer)
+  })
+
+  it('lists the events a person is going to across their groups', async () => {
+    const ana = await personWithSchedule('Ana')
+    const first = await groupOf(await personWithSchedule('Owner'), ana)
+    const second = await groupOf(ana)
+    const [owner] = await db.query.groups.findMany({
+      columns: { ownerId: true },
+      where: (groups, { eq }) => eq(groups.id, first),
+    })
+    await createEvent(first, owner.ownerId, slot([ana], 8), NOW)
+    await createEvent(second, ana, slot([], 12), NOW)
+    const own = await listOwnEvents(
+      ana,
+      new Date('2026-12-21T00:00:00Z'),
+      new Date('2026-12-28T00:00:00Z'),
+    )
+    expect(own.map((event) => event.groupName)).toEqual(['Team', 'Team'])
+    expect(own.map((event) => event.groupId)).toEqual([first, second])
   })
 })

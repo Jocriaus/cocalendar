@@ -201,8 +201,11 @@ export async function groupAvailability(
   }
 }
 
-/** The members with a schedule and nothing booked between `start` and `end`. */
-export async function membersFreeBetween(
+/**
+ * For each member, whether they have a schedule and whether anything is
+ * booked between `start` and `end`.
+ */
+export async function availabilityBetween(
   executor: Executor,
   groupId: number,
   start: Date,
@@ -210,8 +213,28 @@ export async function membersFreeBetween(
 ) {
   const members = await membersOf(executor, groupId)
   const busy = await busyBetween(executor, members, start, end)
+  return new Map(
+    [...busy].map(([userId, { hasSchedule, blocks }]) => [
+      userId,
+      { hasSchedule, busy: blocks.length > 0 },
+    ]),
+  )
+}
+
+/** The members with a schedule and nothing booked between `start` and `end`. */
+export async function membersFreeBetween(
+  executor: Executor,
+  groupId: number,
+  start: Date,
+  end: Date,
+) {
   const free = new Set<number>()
-  for (const [userId, { hasSchedule, blocks }] of busy)
-    if (hasSchedule && !blocks.length) free.add(userId)
+  for (const [userId, member] of await availabilityBetween(
+    executor,
+    groupId,
+    start,
+    end,
+  ))
+    if (member.hasSchedule && !member.busy) free.add(userId)
   return free
 }

@@ -12,14 +12,25 @@ import {
   layoutSlots,
   slotTimeRange,
 } from '#/helpers/schedule.helpers'
+import type { TimedSlot } from '#/helpers/schedule.helpers'
+import type { GroupEvent } from '#/features/events/events.types'
+import type { ScheduleEntry } from '../schedule.types'
 import { usePageMeta } from '#/hooks/use-page-meta'
-import { shortTimeRange } from '#/features/availability/week'
+import { gridSpan, shortTimeRange } from '#/features/availability/week'
+import { EventDetailDialog } from '#/features/events/components/EventDetailDialog'
+import { useOwnEventsQuery } from '#/features/events/events.query'
 import { occursOn } from '#/lib/schedule'
 import { mondayOf, todayIn, weekDates } from '#/lib/timezone'
 import { cn } from '#/lib/utils'
 import { useScheduleQuery } from '../schedule.query'
 import type { EntryDraft } from './EntryDialog'
 import { EntryDialog } from './EntryDialog'
+
+type Slot = TimedSlot & {
+  date: string
+  entry: ScheduleEntry | null
+  event: GroupEvent | null
+}
 
 const HOUR_HEIGHT = 48
 const DAYS = [0, 1, 2, 3, 4, 5, 6] as const
@@ -35,11 +46,13 @@ export function MySchedule() {
   const thisWeek = mondayOf(today)
   const [week, setWeek] = useState(thisWeek)
   const [draft, setDraft] = useState<EntryDraft | null>(null)
+  const [openId, setOpenId] = useState<number | null>(null)
   const schedule = useScheduleQuery()
+  const own = useOwnEventsQuery(week)
 
   const dates = weekDates(week)
   const entries = schedule.data ?? []
-  const slots = dates.flatMap((date, day) =>
+  const slots: Slot[] = dates.flatMap((date, day) =>
     entries
       .filter((entry) => occursOn(entry, date))
       .map((entry) => ({
@@ -50,8 +63,23 @@ export function MySchedule() {
         end: entry.endMinute,
         date,
         entry,
+        event: null,
       })),
   )
+  // The events the person is going to: busy too, shown read-only.
+  for (const event of own.data ?? []) {
+    const span = gridSpan(event.start, event.end, week, timeZone)
+    if (span)
+      slots.push({
+        key: `event:${event.id}`,
+        group: 'events',
+        ...span,
+        date: dates[span.day],
+        entry: null,
+        event,
+      })
+  }
+  const openEvent = own.data?.find((event) => event.id === openId)
   const range = slotTimeRange(slots, 7 * 60, 21 * 60)
   const blocks = layoutSlots(slots, {
     rangeStart: range.rangeStart,
@@ -80,15 +108,18 @@ export function MySchedule() {
         <WeekSwitcher week={week} thisWeek={thisWeek} onChange={setWeek} />
       </div>
 
-      {schedule.isPending ? (
+      {schedule.isPending || own.isPending ? (
         <Skeleton className="h-[34rem] rounded-2xl" />
-      ) : schedule.isError ? (
+      ) : schedule.isError || own.isError ? (
         <ErrorState
           className="min-h-0 py-8"
           title="Your schedule could not be loaded"
           message="Check your connection and try again."
-          onRetry={() => void schedule.refetch()}
-          isRetrying={schedule.isFetching}
+          onRetry={() => {
+            void schedule.refetch()
+            void own.refetch()
+          }}
+          isRetrying={schedule.isFetching || own.isFetching}
           footer={null}
         />
       ) : (
@@ -105,56 +136,84 @@ export function MySchedule() {
               setDraft({ date: dates[day], start, end })
             }
             emptyContent={
-              entries.length === 0 ? (
+              entries.length === 0 && slots.length === 0 ? (
                 <p className="max-w-64 rounded-xl bg-card/90 px-4 py-3 text-center text-sm text-muted-foreground">
                   Drag across the grid, or use Add entry, to mark a time you are
                   busy.
                 </p>
               ) : undefined
             }
-            renderBlock={(block) => (
-              <button
-                key={block.key}
-                type="button"
-                onClick={() =>
-                  setDraft({
-                    date: block.date,
-                    start: block.start,
-                    end: block.end,
-                    entry: block.entry,
-                  })
-                }
-                className={cn(
-                  // Opaque, so the grid lines behind do not show through.
-                  'absolute z-10 flex flex-col overflow-hidden rounded-lg border border-primary/40 bg-[color-mix(in_oklch,var(--primary)_8%,var(--card))] px-2 py-1 text-left text-xs text-foreground transition-colors hover:bg-[color-mix(in_oklch,var(--primary)_14%,var(--card))] focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none',
-                )}
-                style={{
-                  top: block.top,
-                  height: block.height,
-                  left: `calc(${block.left}% + 2px)`,
-                  width: `calc(${block.width}% - 4px)`,
-                }}
-              >
-                <span className="truncate font-semibold">
-                  {block.entry.title}
-                </span>
-                <span
-                  className="truncate text-foreground/80"
-                  aria-hidden="true"
+            renderBlock={(block) => {
+              const { entry, event } = block
+              return event ? (
+                <button
+                  key={block.key}
+                  type="button"
+                  onClick={() => setOpenId(event.id)}
+                  className="absolute z-10 flex flex-col overflow-hidden rounded-lg border border-event bg-[color-mix(in_oklch,var(--event)_25%,var(--card))] px-2 py-1 text-left text-xs text-event-foreground transition-colors hover:bg-[color-mix(in_oklch,var(--event)_35%,var(--card))] focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
+                  style={{
+                    top: block.top,
+                    height: block.height,
+                    left: `calc(${block.left}% + 2px)`,
+                    width: `calc(${block.width}% - 4px)`,
+                  }}
                 >
-                  {shortTimeRange(block.start, block.end)}
-                </span>
-                <span className="sr-only">
-                  , {formatTimeRange(block.start, block.end)}
-                  {block.entry.kind === 'weekly' ? ', every week' : ''}
-                </span>
-              </button>
-            )}
+                  <span className="truncate font-semibold">{event.title}</span>
+                  <span className="truncate">{event.groupName}</span>
+                  <span className="sr-only">
+                    , {formatTimeRange(block.start, block.end)}, event
+                  </span>
+                </button>
+              ) : entry ? (
+                <button
+                  key={block.key}
+                  type="button"
+                  onClick={() =>
+                    setDraft({
+                      date: block.date,
+                      start: block.start,
+                      end: block.end,
+                      entry,
+                    })
+                  }
+                  className={cn(
+                    // Opaque, so the grid lines behind do not show through.
+                    'absolute z-10 flex flex-col overflow-hidden rounded-lg border border-primary/40 bg-[color-mix(in_oklch,var(--primary)_8%,var(--card))] px-2 py-1 text-left text-xs text-foreground transition-colors hover:bg-[color-mix(in_oklch,var(--primary)_14%,var(--card))] focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none',
+                  )}
+                  style={{
+                    top: block.top,
+                    height: block.height,
+                    left: `calc(${block.left}% + 2px)`,
+                    width: `calc(${block.width}% - 4px)`,
+                  }}
+                >
+                  <span className="truncate font-semibold">{entry.title}</span>
+                  <span
+                    className="truncate text-foreground/80"
+                    aria-hidden="true"
+                  >
+                    {shortTimeRange(block.start, block.end)}
+                  </span>
+                  <span className="sr-only">
+                    , {formatTimeRange(block.start, block.end)}
+                    {entry.kind === 'weekly' ? ', every week' : ''}
+                  </span>
+                </button>
+              ) : null
+            }}
           />
         </div>
       )}
 
       {draft && <EntryDialog draft={draft} onClose={() => setDraft(null)} />}
+      {openEvent && (
+        <EventDetailDialog
+          event={openEvent}
+          timeZone={timeZone}
+          showGroup
+          onClose={() => setOpenId(null)}
+        />
+      )}
     </>
   )
 }

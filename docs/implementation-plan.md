@@ -261,6 +261,8 @@ The organizer picks any slot. The form lists every member who is free for that t
 
 The week is drawn in the viewer’s own time zone, the one on their account; `availability?week=` and `events?week=` take the Monday of that week. `groups.time_zone` is recorded when a group is made and is not used for drawing. Someone who leaves or is removed comes off that group’s upcoming events, and deleting a group deletes its events, so neither keeps blocking their time.
 
+A time that has already started is refused with 422 `event_in_past`. The organizer must not be busy then either (409 `organizer_busy`), though having no schedule yet does not stop them from booking. My schedule also shows the events the person is going to, from `GET /api/v1/user/events?week=`, with the group each belongs to.
+
 1. Write `scheduleService.ts` (add, edit, delete own entries) with zod validation: end after start, inside one day. Verify: unit tests. Expect: an overlapping or backwards entry is refused.
 2. Write `availabilityService.ts`: for a group and a week, expand each member’s weekly and one-off entries in that member’s time zone, add the events they attend, merge overlaps, return `{ userId, status, blocks }` with `status` of `ok` or `no_schedule`. Verify: unit tests across two time zones and a week containing a last date. Expect: correct UTC blocks, and no title in the output type.
 3. Write `bookingService.ts`. In one write transaction it recomputes who is free for the slot, keeps only requested guests who are still free, and saves the event and its attendees. If a requested guest became busy it saves nothing and answers 409 `attendees_changed` with the new list. Verify: unit test with two bookings for one person at the same time. Expect: the second is refused.

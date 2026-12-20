@@ -16,7 +16,7 @@ import { useMutationTools } from '#/hooks'
 import { isDateText, zonedToUtc } from '#/lib/timezone'
 import { useCreateEventMutation } from '../events.query'
 import type { EventForm } from '../events.schema'
-import { EventFormSchema } from '../events.schema'
+import { eventFormSchema } from '../events.schema'
 
 /** The day and minutes the form opens on. */
 export type EventDraft = { date: string; start: number; end: number }
@@ -45,6 +45,12 @@ export function NewEventDialog({
   const { safeMutate } = useMutationTools()
   const create = useCreateEventMutation()
   const others = members.filter((member) => member.userId !== meId)
+  const me = members.find((member) => member.userId === meId)
+  // Busy blocks only: an organizer with no schedule yet may still book.
+  const meBusy = (span: { from: number; to: number } | null) =>
+    Boolean(
+      span && me?.spans.some(([from, to]) => from < span.to && to > span.from),
+    )
 
   /** The slot in ms, or null while the form does not describe one. */
   const spanOf = ({
@@ -65,6 +71,10 @@ export function NewEventDialog({
   const onSubmit = async (values: EventForm) => {
     const span = spanOf(values)
     if (!span) return
+    if (meBusy(span))
+      return toast.error(
+        'You are busy then yourself. Pick another time, or change your schedule.',
+      )
     const guestIds = others
       .filter(
         (member) =>
@@ -100,7 +110,7 @@ export function NewEventDialog({
       isLoading={create.isPending}
       title="New event"
       description={`Times are in ${timeZone}.`}
-      schema={EventFormSchema}
+      schema={eventFormSchema(timeZone)}
       defaultValues={{
         title: '',
         location: '',
@@ -160,6 +170,12 @@ export function NewEventDialog({
               <TimePicker name="start" label="Start" placeholder="Start time" />
               <TimePicker name="end" label="End" placeholder="End time" />
             </div>
+
+            {meBusy(span) && (
+              <p className="rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                You are busy then yourself, so this time cannot be booked.
+              </p>
+            )}
 
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1 text-sm font-semibold">

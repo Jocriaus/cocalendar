@@ -21,10 +21,13 @@ export function eventTime(event: GroupEvent, timeZone: string) {
 export function EventDetailDialog({
   event,
   timeZone,
+  showGroup = false,
   onClose,
 }: {
   event: GroupEvent
   timeZone: string
+  /** Name the group too, where the page does not already. */
+  showGroup?: boolean
   onClose: () => void
 }) {
   const meId = useAuthStore((state) => state.user?.id)
@@ -83,6 +86,12 @@ export function EventDetailDialog({
       }
     >
       <dl className="grid gap-4 text-sm">
+        {showGroup && (
+          <div>
+            <dt className="text-muted-foreground">Group</dt>
+            <dd className="font-medium">{event.groupName}</dd>
+          </div>
+        )}
         <div>
           <dt className="text-muted-foreground">Location</dt>
           <dd className="font-medium break-words">{event.location}</dd>

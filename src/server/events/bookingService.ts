@@ -2,8 +2,8 @@ import { and, asc, eq, gt, inArray, isNull, lt } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '#/server/db/client'
 import { writeTransaction } from '#/server/db/writeTransaction'
-import { eventAttendees, events, users } from '#/server/db/schema'
-import { membersFreeBetween } from '#/server/availability/availabilityService'
+import { eventAttendees, events, groups, users } from '#/server/db/schema'
+import { availabilityBetween } from '#/server/availability/availabilityService'
 import { MAX_MEMBERS } from '#/server/groups/inviteService'
 import { HttpError } from '#/server/http'
 import { requirePermission } from '#/server/permissions/requirePermission'
@@ -49,6 +49,7 @@ export type Person = { userId: number; name: string }
 export type GroupEvent = {
   id: number
   groupId: number
+  groupName: string
   title: string
   location: string
   start: string
@@ -72,9 +73,11 @@ async function readEvents(where: ReturnType<typeof and>) {
       end: events.endsAt,
       organizerId: events.organizerId,
       organizerName: users.name,
+      groupName: groups.name,
     })
     .from(events)
     .innerJoin(users, eq(users.id, events.organizerId))
+    .innerJoin(groups, eq(groups.id, events.groupId))
     .where(where)
     .orderBy(asc(events.startsAt), asc(events.id))
   if (!rows.length) return []
@@ -123,23 +126,62 @@ export function listEvents(groupId: number, from: Date, to: Date) {
   )
 }
 
+/** The live events `userId` is going to, in any group, that overlap the week. */
+export function listOwnEvents(userId: number, from: Date, to: Date) {
+  return readEvents(
+    and(
+      inArray(
+        events.id,
+        db
+          .select({ id: eventAttendees.eventId })
+          .from(eventAttendees)
+          .where(eq(eventAttendees.userId, userId)),
+      ),
+      isNull(events.cancelledAt),
+      lt(events.startsAt, to.toISOString()),
+      gt(events.endsAt, from.toISOString()),
+    ),
+  )
+}
+
 /**
  * Saves an event with the organizer and the guests going. Who is free is
  * asked again inside the write transaction, so the list the organizer saw
- * cannot be stale by the time the event is saved.
+ * cannot be stale by the time the event is saved. The organizer must not be
+ * busy then either; having no schedule yet does not stop them.
  */
 export async function createEvent(
   groupId: number,
   organizerId: number,
   input: NewEvent,
+  now = new Date(),
 ) {
   const start = new Date(input.start)
   const end = new Date(input.end)
+  if (start < now)
+    throw new HttpError(
+      422,
+      'event_in_past',
+      'Pick a time that has not started yet.',
+    )
   const guests = [...new Set(input.guestIds)].filter((id) => id !== organizerId)
 
   const id = await writeTransaction(async (tx) => {
-    const free = await membersFreeBetween(tx, groupId, start, end)
-    free.delete(organizerId)
+    const members = await availabilityBetween(tx, groupId, start, end)
+    if (members.get(organizerId)?.busy)
+      throw new HttpError(
+        409,
+        'organizer_busy',
+        'You are busy then yourself. Pick another time, or change your schedule.',
+      )
+    const free = new Set(
+      [...members]
+        .filter(
+          ([userId, member]) =>
+            userId !== organizerId && member.hasSchedule && !member.busy,
+        )
+        .map(([userId]) => userId),
+    )
     if (guests.some((guest) => !free.has(guest)))
       throw new HttpError(
         409,

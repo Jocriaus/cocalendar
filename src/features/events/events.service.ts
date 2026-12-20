@@ -8,6 +8,10 @@ export const EventsService = {
   LIST: async ({ groupId, week }: { groupId: number; week: string }) =>
     (await api.get<GroupEvent[]>(eventsOf(groupId), { params: { week } })).data,
 
+  /** The events the signed-in person is going to, in every group. */
+  OWN: async (week: string) =>
+    (await api.get<GroupEvent[]>('/v1/user/events', { params: { week } })).data,
+
   CREATE: async ({ groupId, ...body }: NewEvent & { groupId: number }) =>
     (await api.post<GroupEvent>(eventsOf(groupId), body)).data,
 
