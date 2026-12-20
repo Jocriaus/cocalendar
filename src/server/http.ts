@@ -1,3 +1,4 @@
+import { unstable_rethrow } from 'next/navigation'
 import { ZodError } from 'zod'
 import type { ZodType, ZodTypeDef } from 'zod'
 
@@ -33,6 +34,9 @@ export function handle<Args extends unknown[]>(
     try {
       return await fn(...args)
     } catch (error) {
+      // Next signals a request-time read during prerendering by throwing.
+      // Caught here it would be saved as a static 500.
+      unstable_rethrow(error)
       if (error instanceof HttpError)
         return Response.json(
           errorBody(error.status, error.code, error.message, error.details),
