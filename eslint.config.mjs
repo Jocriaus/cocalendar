@@ -13,8 +13,8 @@ const eslintConfig = defineConfig([
       ],
     },
   },
-  // Copied from hris-id-frontend, whose lint config does not run these rules.
-  // Kept as copied; new code elsewhere follows them.
+  // Reused UI code, written before these rules were on. Kept as it is; new
+  // code elsewhere follows them.
   {
     files: [
       'src/components/**',
@@ -28,6 +28,11 @@ const eslintConfig = defineConfig([
       'react-hooks/refs': 'off',
       'react-hooks/set-state-in-effect': 'off',
     },
+  },
+  // The session tests mock React Query and call its hooks as plain functions.
+  {
+    files: ['tests/unit/auth/**'],
+    rules: { 'react-hooks/rules-of-hooks': 'off' },
   },
   globalIgnores([
     '.next/**',

@@ -6,12 +6,15 @@ import { Toaster } from 'sonner'
 import { queryClient } from '#/lib/query-client'
 import { ConfirmationDialog } from '#/components/ConfirmationDialog'
 import { TooltipProvider } from '#/components/ui/Tooltip'
+import { AuthSessionBoundary } from '#/features/auth/components/AuthSessionBoundary'
 
 export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>{children}</TooltipProvider>
-      <ConfirmationDialog />
+      <AuthSessionBoundary>
+        <TooltipProvider>{children}</TooltipProvider>
+        <ConfirmationDialog />
+      </AuthSessionBoundary>
       <Toaster richColors />
     </QueryClientProvider>
   )
