@@ -387,6 +387,7 @@ Ends with the app safe to open to the public.
 Asked for by the owner on Dec 20, 2026.
 
 - **A weekly entry on several days.** The entry form's single Day list is now a row of seven day toggles, Monday to Sunday. `POST /api/v1/schedule` and `PATCH /api/v1/schedule/:entryId` take `weekdays` (a list) in place of `weekday`, and answer with a list. Each chosen day is saved as its own row, so `schedule_entries` is unchanged and a day can later be edited or deleted alone. The rows are written in one transaction: if any day overlaps another entry, nothing is saved and the 409 names the day. Editing keeps the entry on its own day while that day stays chosen, and adds a copy for each new day.
+- **A user guide** at `/user-guide`, in the sidebar as User guide, built the way the HRIS frontend builds its own. It lists practices by page: My schedule, My groups, a group's week, Members and Settings. A practice walks the real screen one step at a time with `driver.js` (1.10.2), under a "Practice mode" banner. While one runs, the request layer refuses every write before it is sent, so nothing is saved; only the session's refresh and sign-out go through. A practice on a group's page runs on the person's first group, and Invite people only on a group they own or help run; with no group, those practices are not offered. A practice walked to its last step is ticked, in this browser only. Code in `src/features/practice/`.
 
 ## Phase 7: Paid plan (lowest priority)
 

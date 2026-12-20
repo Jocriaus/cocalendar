@@ -14,6 +14,12 @@ import {
 import { AuthService } from '#/features/auth/auth.service'
 import { useAuthStore } from '#/features/auth/auth.store'
 import type { PermissionCode, TokenResponse } from '#/features/auth/auth.types'
+import {
+  isPracticeRefusal,
+  isPracticeWrite,
+  practiceRefusal,
+} from '#/features/practice/practice.guard'
+import { isPracticing } from '#/features/practice/practice.store'
 import { queryClient } from './query-client'
 
 interface SessionRequestConfig extends InternalAxiosRequestConfig {
@@ -144,6 +150,9 @@ api.interceptors.request.use((config: SessionRequestConfig) => {
   if (isAuthRoute(config.url))
     config.headers.set('X-Requested-With', 'XMLHttpRequest')
 
+  // A practice run saves nothing: a write stops here, before it is sent.
+  if (isPracticing() && isPracticeWrite(config)) throw practiceRefusal(config)
+
   // Keep the original session version when replaying a request after refresh.
   config._sessionVersion ??= useAuthStore.getState().version
   if (config._sessionVersion !== useAuthStore.getState().version) {
@@ -187,6 +196,8 @@ api.interceptors.response.use(
 
     // Recovery needs the original request; canceled work must stay canceled.
     if (!request || axios.isCancel(error)) return Promise.reject(error)
+    // Made in this page, not by the API: nothing below applies to it.
+    if (isPracticeRefusal(error)) return Promise.reject(error)
 
     // Ignore failures from a session that has already been replaced.
     if (request._sessionVersion !== useAuthStore.getState().version) {

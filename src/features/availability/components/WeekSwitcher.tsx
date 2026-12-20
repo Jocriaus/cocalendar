@@ -16,7 +16,11 @@ export function WeekSwitcher({
   onChange: (week: string) => void
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div
+      role="group"
+      aria-label="Week"
+      className="flex flex-wrap items-center gap-2"
+    >
       <div className="flex items-center">
         <Button
           variant="ghost"

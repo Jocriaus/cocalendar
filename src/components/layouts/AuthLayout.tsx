@@ -6,6 +6,7 @@ import { LogOut } from 'lucide-react'
 import { cn } from '#/lib/utils'
 import { useScreen } from '#/hooks/use-screen'
 import { usePageMetaStore } from '#/stores/page-meta-store'
+import { PracticeBanner } from '#/features/practice/components/PracticeBanner'
 import { RootLayout } from './RootLayout'
 import type { NavItem, SidebarUser } from '../Sidebar'
 import { Sidebar } from '../Sidebar'
@@ -45,37 +46,42 @@ export const AuthLayout = ({
       />
 
       <div className="relative isolate min-w-0 flex-1 bg-white">
-        <header className="sticky top-0 z-20 flex min-h-14 items-center justify-between gap-3 border-b bg-white px-3 sm:px-4">
-          {/* Below desktop the sidebar is a drawer, opened from here. */}
-          {!isDesktop && <SidebarTrigger className="size-11 shrink-0" />}
+        {/* One sticky block, so the practice banner stays above the header
+            on every page instead of scrolling away. */}
+        <div className="sticky top-0 z-20">
+          <PracticeBanner />
+          <header className="flex min-h-14 items-center justify-between gap-3 border-b bg-white px-3 sm:px-4">
+            {/* Below desktop the sidebar is a drawer, opened from here. */}
+            {!isDesktop && <SidebarTrigger className="size-11 shrink-0" />}
 
-          {isMobile && meta.title && (
-            <span className="min-w-0 flex-1 truncate text-base font-semibold">
-              {meta.title}
-            </span>
-          )}
+            {isMobile && meta.title && (
+              <span className="min-w-0 flex-1 truncate text-base font-semibold">
+                {meta.title}
+              </span>
+            )}
 
-          {(isTablet || isDesktop) && breadcrumbs.length > 0 && (
-            <div className="min-w-0 flex-1 overflow-hidden [&_ol]:flex-nowrap! [&_li]:shrink!">
-              <Breadcrumbs items={breadcrumbs} currentPath={pathname} />
-            </div>
-          )}
+            {(isTablet || isDesktop) && breadcrumbs.length > 0 && (
+              <div className="min-w-0 flex-1 overflow-hidden [&_ol]:flex-nowrap! [&_li]:shrink!">
+                <Breadcrumbs items={breadcrumbs} currentPath={pathname} />
+              </div>
+            )}
 
-          {onLogout && (
-            <div className="ml-auto flex shrink-0 items-center gap-2">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-11 lg:size-9"
-                aria-label="Sign out"
-                title="Sign out"
-                onClick={onLogout}
-              >
-                <LogOut aria-hidden="true" />
-              </Button>
-            </div>
-          )}
-        </header>
+            {onLogout && (
+              <div className="ml-auto flex shrink-0 items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-11 lg:size-9"
+                  aria-label="Sign out"
+                  title="Sign out"
+                  onClick={onLogout}
+                >
+                  <LogOut aria-hidden="true" />
+                </Button>
+              </div>
+            )}
+          </header>
+        </div>
 
         <RootLayout className={cn('z-10 h-auto min-h-[calc(100svh-3.5rem)]')}>
           <div className="mx-auto max-w-7xl space-y-4 py-2">

@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { useIsMutating } from '@tanstack/react-query'
-import { CalendarClock, UsersRound } from 'lucide-react'
+import { CalendarClock, LifeBuoy, UsersRound } from 'lucide-react'
 import {
   SessionErrorScreen,
   authKeys,
@@ -20,6 +20,7 @@ import { AuthLayout } from './AuthLayout'
 const NAV_ITEMS: NavItem[] = [
   { href: '/groups', label: 'My groups', icon: UsersRound },
   { href: '/schedule', label: 'My schedule', icon: CalendarClock },
+  { href: '/user-guide', label: 'User guide', icon: LifeBuoy },
 ]
 
 /** Pages for signed-in people: checks the session, then draws the shell. */
