@@ -13,7 +13,7 @@ import {
 } from '#/features/auth/auth.session'
 import { AuthService } from '#/features/auth/auth.service'
 import { useAuthStore } from '#/features/auth/auth.store'
-import type { TokenResponse } from '#/features/auth/auth.types'
+import type { PermissionCode, TokenResponse } from '#/features/auth/auth.types'
 import { queryClient } from './query-client'
 
 interface SessionRequestConfig extends InternalAxiosRequestConfig {
@@ -22,6 +22,34 @@ interface SessionRequestConfig extends InternalAxiosRequestConfig {
 }
 
 const isAuthRoute = (url: string | undefined) => /\/auth\//.test(url ?? '')
+
+const rereadAccount = () =>
+  queryClient.invalidateQueries({ queryKey: authKeys.me(), exact: true })
+
+/**
+ * A 403 `permission_required` for a permission this page still thinks the
+ * account holds in that group: a role was changed since. Once the page's copy
+ * lacks it too, the account is not read again, so a refused request can't loop.
+ */
+function isStalePermission(error: AxiosError) {
+  if (error.response?.status !== 403) return false
+  const body = error.response.data as
+    | { code?: unknown; permission?: unknown; groupId?: unknown }
+    | null
+    | undefined
+  if (
+    body?.code !== 'permission_required' ||
+    typeof body.permission !== 'string' ||
+    typeof body.groupId !== 'number'
+  )
+    return false
+  const membership = useAuthStore
+    .getState()
+    .user?.memberships.find((m) => m.groupId === body.groupId)
+  return Boolean(
+    membership?.permissions.includes(body.permission as PermissionCode),
+  )
+}
 
 let refreshRequest: { version: number; promise: Promise<void> } | null = null
 
@@ -73,6 +101,10 @@ export function refreshSession(): Promise<void> {
     .then((data) => {
       if (version !== useAuthStore.getState().version) return
       setStoredAccessToken(data.accessToken, data.access_expires_in)
+      // A role change reaches an open tab here, within one token lifetime. A
+      // reload is already reading the account, so it is left alone.
+      if (!queryClient.isFetching({ queryKey: authKeys.me(), exact: true }))
+        void rereadAccount()
     })
     .catch((refreshError: unknown) => {
       if (
@@ -156,6 +188,11 @@ api.interceptors.response.use(
     // Ignore failures from a session that has already been replaced.
     if (request._sessionVersion !== useAuthStore.getState().version) {
       return Promise.reject(new CanceledError('Session changed'))
+    }
+
+    if (isStalePermission(error)) {
+      void rereadAccount()
+      return Promise.reject(error)
     }
 
     // Recover expired tokens; ordinary permission failures must not refresh.

@@ -15,14 +15,16 @@ import { LoadingScreen } from '../LoadingScreen'
 import { Wordmark } from '../Wordmark'
 import { RootLayout } from './RootLayout'
 
-// A reset link works whoever is signed in, so it never redirects.
-const OPEN_PATHS = ['/reset-password']
+// A reset link or an invite link works whoever is signed in, so these pages
+// never redirect.
+const isOpenPath = (pathname: string) =>
+  pathname === '/reset-password' || pathname.startsWith('/join/')
 
 export const GuestLayout = ({ children }: { children: ReactNode }) => {
   const router = useRouter()
   const pathname = usePathname()
   const { status, retry } = useSession()
-  const gated = !OPEN_PATHS.includes(pathname)
+  const gated = !isOpenPath(pathname)
 
   useEffect(() => {
     if (status === 'unauthenticated') {
