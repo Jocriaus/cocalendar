@@ -71,9 +71,9 @@ Feature files keep HRIS-ID’s naming: `<feature>.service.ts`, `.query.ts`, `.sc
 | `APP_URL` | Public address; the only allowed `Origin` on cookie routes |
 | `JWT_SECRET` | Signs the 10-minute access token |
 | `REFRESH_TOKEN_PEPPER` | Keys refresh token hashes, 32 characters or more, as in HRIS-id |
-| `TOKEN_ENC_KEY` | 32-byte key that encrypts stored Google and Microsoft tokens. Required from Phase 5 |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth. Required from Phase 5 when `CALENDAR_PROVIDER` is `real` |
-| `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Microsoft OAuth. Required from Phase 5 when `CALENDAR_PROVIDER` is `real` |
+| `TOKEN_ENC_KEY` | 32-byte key in base64, as `openssl rand -base64 32` prints, that encrypts stored Google and Microsoft tokens and the sign-in cookie of a connection. Required from Phase 5 |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth. Set both or neither. Without them Settings shows Google as not available yet, so a deploy works before the OAuth app exists |
+| `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Microsoft OAuth. Set both or neither, as for Google |
 | `CALENDAR_PROVIDER` | `real` or `fake`. `fake` is refused when `NODE_ENV` is `production` |
 | `SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM` | Sends the password reset email through nodemailer, as HRIS-id does. Optional until the last check of the build; without them the deployed app says reset by email is not available yet |
 
@@ -295,7 +295,7 @@ export async function createEvent(input: NewEvent, organizerId: number) {
 
 Ends with a CoCalendar account able to connect Google, Microsoft or both, so their busy times join the person’s own schedule and new events land on their outside calendar.
 
-Tables added: `calendar_accounts` (user, provider, provider user id, encrypted refresh token, granted scopes, status; unique on user and provider), `busy_cache` (calendar account, week, blocks as JSON, fetched time).
+Tables added: `calendar_accounts` (user, provider, provider user id, encrypted refresh token, granted scopes, status, add events; unique on user and provider, and on provider and provider user id), `busy_cache` (calendar account, window start, window end, blocks as JSON, fetched time). `events` gains `outside_provider` and `outside_id` for the copy on the organizer’s calendar.
 
 1. Spike, half a day, thrown away afterwards: with one personal Google account and one personal Microsoft account, confirm which scopes return busy times and create events. Expected: Google `calendar.freebusy` and `calendar.events.owned`; Microsoft `Calendars.ReadBasic`, `Calendars.ReadWrite` and `offline_access`. Verify: a script prints busy blocks for both. Expect: start and end times with no titles requested. If a scope differs, this section is corrected before step 2.
 2. Write `calendar/provider.ts` and the three implementations. Verify: unit tests against recorded responses. Expect: each returns the same block shape.
@@ -325,6 +325,17 @@ export interface CalendarProvider {
 **Closing test, `e2e/connections.spec.ts`**, run with `CALENDAR_PROVIDER=fake`: connect the fake Google and the fake Microsoft to one account; their busy blocks appear in the group week beside the person’s own entries; an event is refused for that person inside a fake busy block; Disconnect removes the blocks; a revoked token shows the Settings notice.
 
 **Manual check, cannot be automated:** one real Google and one real Microsoft account connected to two CoCalendar accounts in one group; create an event; both outside calendars show it with its location.
+
+### As built
+
+- **Scopes.** Both providers also ask for `openid`, so the callback gets a stable account id (the ID token’s `sub`) to enforce one CoCalendar account per outside account. Google: `openid`, `calendar.freebusy`, plus `calendar.events.owned` for writing. Microsoft: `openid`, `offline_access`, `Calendars.ReadBasic`, plus `Calendars.ReadWrite` for writing. Microsoft rotates refresh tokens, and each new one is stored.
+- **Step 1, the spike, waits for the OAuth apps.** It needs a Google Cloud OAuth client and a Microsoft Entra app registration, with redirect URIs `{APP_URL}/api/v1/calendars/google/callback` and `{APP_URL}/api/v1/calendars/microsoft/callback`. The code uses the expected scopes above; the manual check confirms them.
+- **The connect cookie.** `state` and the PKCE verifier sit in one HttpOnly, SameSite=Lax cookie on path `/api/v1/calendars`, sealed with AES-256-GCM under `TOKEN_ENC_KEY` and valid 10 minutes. The callback is a plain redirect with no access token, so it finds the person from that cookie, then sends them to `/settings` with the outcome in the address.
+- **Routes.** `GET /api/v1/calendars`, `POST /calendars/:provider/connect`, `GET /calendars/:provider/callback`, `PATCH /calendars/:provider` with `{ addEvents }`, `POST /calendars/:provider/disconnect`, and `POST /groups/:id/events/:eventId/outside` to retry a copy.
+- **Add events.** Only one connected calendar takes the copies at a time; turning it on for one turns it off for the other. Turning it on without the write scope sends the person to the provider to grant it.
+- **Busy cache.** Keyed by calendar account and the exact window asked for. A provider that fails for another reason than a refused token falls back to the last cached answer.
+- **A failed copy** keeps `outside_provider` set with no `outside_id`. The organizer sees “Not added to Google” with Retry in the event detail.
+- **The fake provider** reads each outside calendar from `.tmp/fake-calendar/<provider>-<email>.json` (`busy`, `refused`, `failCreate`, and the events it holds). Its sign-in page is skipped: the connect address goes straight to the callback.
 
 ## Phase 6: Hardening and launch
 
