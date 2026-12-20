@@ -358,6 +358,29 @@ Ends with the app safe to open to the public.
 - **The daily purge** is `GET /api/v1/cron/purge`, run by `vercel.json` at 19:00 UTC (3:00 in Manila). It deletes refresh sessions ended more than 30 days ago, reset links used or expired, rate-limit windows that have closed, and busy cache rows older than a day; a fresher cached answer is kept as the stand-in when a provider fails for a moment.
 - **Privacy policy and terms** are `/privacy` and `/terms`, open whether signed in or not and linked under every guest page. The policy lists each scope asked for and carries Google's Limited Use statement. Questions go to the project's GitHub issues until a contact email is chosen.
 - **The production build** now finishes. Route handlers rethrow Next's own errors (`unstable_rethrow`), so a handler that reads the request is never saved as a static answer, and the guest layout sits in Suspense because `/join/[token]` knows its path only per request.
+- **Route review (step 6), Dec 20, 2026.** Every route under `/api/v1`, with what it checks:
+
+| Route | Who may call it |
+| --- | --- |
+| `GET /health` | Public |
+| `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout` | Public; cookie routes, so `Origin` and `X-Requested-With` are checked |
+| `POST /auth/forgot-password`, `/auth/reset-password` | Public; forgot-password is rate-limited by email, and for a reset the link is the grant |
+| `GET /calendars/:provider/callback` | Public redirect; the person comes from the sealed connect cookie |
+| `GET /cron/purge` | `CRON_SECRET` only |
+| `GET /user/me`, `/user/events`; `/schedule`, `/schedule/:entryId`; `/calendars`, `/calendars/:provider`, `/calendars/:provider/connect`, `/calendars/:provider/disconnect`; `POST /auth/change-password` | Signed in; acts on the caller's own rows only |
+| `POST /auth/logout-all`, `/auth/delete-account` | Signed in, cookie route; delete also needs the password |
+| `GET`, `POST /groups` | Signed in; lists the caller's groups, or makes one owned by the caller |
+| `GET /invites/:token`, `POST /invites/:token/accept` | Signed in; the link is the grant |
+| `GET /groups/:id`, `/members`, `/availability`, `/events`; `POST /groups/:id/leave` | `GROUP.view` |
+| `PATCH /groups/:id` | `GROUP.update` |
+| `DELETE /groups/:id` | `GROUP.delete` |
+| `GET`, `POST /groups/:id/invites`; `DELETE /groups/:id/invites/:inviteId` | `GROUP.invite` |
+| `PATCH /groups/:id/members/:userId` | `GROUP.manage_roles` |
+| `DELETE /groups/:id/members/:userId` | `GROUP.remove_member`; only the owner removes an admin |
+| `POST /groups/:id/events` | `EVENTS.create` |
+| `POST /groups/:id/events/:eventId/outside` | `EVENTS.create`, and only the organizer |
+| `DELETE /groups/:id/events/:eventId` | `EVENTS.cancel_own`; someone else's event also needs `EVENTS.cancel_any` |
+
 
 ## Phase 7: Paid plan (lowest priority)
 
