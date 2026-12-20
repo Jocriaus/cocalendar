@@ -24,7 +24,8 @@ function watchWrites(page: Page) {
 const guide = (page: Page) => page.locator('.driver-popover')
 const guideTitle = (page: Page) => page.locator('.driver-popover-title')
 const next = (page: Page) => page.locator('.driver-popover-next-btn').click()
-const banner = (page: Page) => page.getByText(/^Practice mode:/)
+// The banner's own line: the refusal toast also starts with Practice mode.
+const banner = (page: Page) => page.getByText('Nothing you do here is saved.')
 
 async function startPractice(page: Page, title: string) {
   await page.getByRole('link', { name: 'User guide' }).click()
