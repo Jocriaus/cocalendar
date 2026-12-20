@@ -115,7 +115,7 @@ Ends with the HRIS-ID look running on Vercel against Turso.
 5. Copy the theme structure from hris-id-frontend: `src/index.css` into `src/app/globals.css` with CoCalendar’s blue tokens in place of the red and gold, the Inter font files, `components.json`, `src/components/ui/`, and the shared components `Card`, `Form`, `FormModal`, `Input`, `Modal`, `PageHeader`, `Empty`, `LoadingScreen`, `ErrorState`, `ForbiddenState`, `NotFoundState`, `Avatar`, `Dropdown`, `ConfirmationDialog`, `DateTimePicker`, `TimePicker`, `MultiSelect`, `datatable/`, `schedule/`, `background/`. Verify: `npm run typecheck`. Expect: no errors.
 6. Copy `GuestLayout`, `AuthLayout`, `Sidebar` and `Breadcrumbs`, replacing React Router’s `Link`, `Navigate`, `useLocation` and `Outlet` with Next’s `Link`, `redirect`, `usePathname` and `children`. Verify: open `/login`. Expect: the sign-in card in CoCalendar blue on the faint grid background, which echoes the week grid.
 7. Add `GET /api/v1/health`, which runs `select 1` on the database. Verify: `curl localhost:3000/api/v1/health`. Expect: `{"ok":true}`.
-8. Create the Turso database and the Vercel project, set the environment variables, deploy. This needs the owner’s Turso and Vercel accounts, so it is done when they are available and does not block Phase 2; the closing test runs locally. Verify: open `/api/v1/health` on the Vercel address. Expect: `{"ok":true}`. The database is `cocalendar` in Turso's Singapore location (`aws-ap-southeast-1`), and `vercel.json` runs the functions in Singapore (`sin1`) beside it, the nearest region to Manila.
+8. Create the Turso database and the Vercel project, set the environment variables, deploy. This needs the owner’s Turso and Vercel accounts, so it is done when they are available and does not block Phase 2; the closing test runs locally. Verify: open `/api/v1/health` on the Vercel address. Expect: `{"ok":true}`. The database is `cocalendar` in Turso's Singapore location (`aws-ap-southeast-1`), and `vercel.json` runs the functions in Singapore (`sin1`) beside it, the nearest region to Manila. Deployed Dec 20, 2026 at https://cocalendar-app.vercel.app: health, headers, register, a group, reload and account deletion checked there.
 
 **`src/server/db/client.ts`**
 
@@ -346,10 +346,10 @@ Ends with the app safe to open to the public.
 2. Security headers and a content security policy on every response; cookies `Secure`, `HttpOnly`, `SameSite=Strict`, named `__Secure-cocal_rt` in production. Verify: `curl -I` on the Vercel address. Expect: the headers present.
 3. A daily Vercel cron calls a route that purges refresh sessions ended more than 30 days ago, used password resets, old rate-limit rows and stale cache rows. Daily is within the free plan. Verify: call the route locally. Expect: old rows gone, live ones kept.
 4. Privacy policy and terms pages on the app’s own domain, stating that only busy times are read from connected calendars.
-5. Google OAuth verification submitted for cocalendar.vercel.app, or for a bought domain if Google will not accept a shared one, with the policy link and a demo video. Microsoft app registration set to accept personal and work accounts.
+5. Google OAuth verification submitted for cocalendar-app.vercel.app, or for a bought domain if Google will not accept a shared one, with the policy link and a demo video. Microsoft app registration set to accept personal and work accounts.
 6. A review pass over every route: each one names a permission code or is listed as public.
 
-**Closing test, `e2e/account-deletion.spec.ts`:** a member deletes their account and disappears from the group’s members and availability; an owner is told to hand the group over first. Last check of the whole build, by hand, after everything else passes and the SMTP account is supplied: set the SMTP variables on Vercel, request a password reset on cocalendar.vercel.app, confirm the email arrives and the link sets a new password.
+**Closing test, `e2e/account-deletion.spec.ts`:** a member deletes their account and disappears from the group’s members and availability; an owner is told to hand the group over first. Last check of the whole build, by hand, after everything else passes and the SMTP account is supplied: set the SMTP variables on Vercel, request a password reset on cocalendar-app.vercel.app, confirm the email arrives and the link sets a new password.
 
 ### As built
 
@@ -426,12 +426,12 @@ Choices made without asking. Each is cheap to change before its phase starts.
 - Only the main calendar of a connected account counts.
 - The week grid shows 7:00 to 21:00. Hours outside it are not treated as busy.
 - CoCalendar uses a blue primary colour on white with the Inter font, light mode only. The logo is the product name set in type until a real logo is made.
-- The app runs on cocalendar.vercel.app, which is free. A domain is bought only if Google’s review requires one.
+- The app runs on cocalendar-app.vercel.app, which is free. `cocalendar.vercel.app` and `co-calendar.vercel.app` belong to other projects. A domain is bought only if Google’s review requires one.
 
 ## Open questions
 
 None block the build. Three are settled at the end:
 
 - [ ] SMTP account for the password reset email: supplied after the build is finished. Testing real email is the last step of Phase 6.
-- [ ] Does Google accept cocalendar.vercel.app for verification? Found out in Phase 6.
+- [ ] Does Google accept cocalendar-app.vercel.app for verification? Found out in Phase 6.
 - [ ] Price and payment provider? Needed in Phase 7.
