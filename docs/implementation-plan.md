@@ -42,18 +42,20 @@ cocalendar/
     api/v1/user/me/route.ts
     api/v1/groups/...                   groups, members, invites, availability, events
     api/v1/invites/[token]/route.ts     invite preview, plus accept; the link is the grant
+    api/v1/schedule/route.ts            own schedule entries; [entryId]/route.ts edits and deletes
   src/
     server/
-      db/schema.ts  db/client.ts
+      db/schema.ts  db/client.ts  db/writeTransaction.ts
       auth/refreshRules.ts  refreshSessionService.ts  refreshSessionStore.ts
       auth/accessToken.ts  password.ts  passwordReset.ts  mailer.ts  csrfGuard.ts
       permissions/catalogue.ts  requirePermission.ts
       calendar/provider.ts  google.ts  microsoft.ts  fake.ts  oauth.ts  tokenCrypto.ts  busyCache.ts
       groups/groupService.ts  inviteService.ts
       events/bookingService.ts  schedule/scheduleService.ts  availability/availabilityService.ts
-    features/                           auth, groups, availability, events
+    features/                           auth, groups, schedule, availability, events
     components/                         copied from hris-id-frontend
     lib/axios.ts  query-client.ts  env.ts
+    lib/timezone.ts  schedule.ts        zone and weekly-entry rules, shared by server and browser
   drizzle/                              generated migrations
   tests/unit/
   e2e/
@@ -84,6 +86,7 @@ Feature files keep HRIS-ID’s naming: `<feature>.service.ts`, `.query.ts`, `.sc
 - Commit messages start with a type: `feat`, `fix`, `docs`, `chore`, `test`, `refactor` or `style`.
 - Route handlers that read the database, cookies or headers run on every request. `cacheComponents` is on, so a handler that touches nothing request-specific calls `await connection()` first.
 - The session is known only in the browser, so the `(guest)` and `(app)` layouts hold their page back until it is. Each page under them exports `instant = false`; otherwise Next 16’s instant-navigation check warns that the segment was not rendered.
+- A transaction that writes goes through `writeTransaction()`: it takes the write lock at the start, and one runs at a time per process. A local SQLite file answers a second writer with `SQLITE_BUSY` at once, and a busy timeout would block the whole Node process inside the native call.
 - No dark styles. Every text input has a placeholder.
 - `.tmp/`, `local.db` and the Playwright output folders are git-ignored.
 
@@ -225,7 +228,7 @@ Tables added:
 
 ### My schedule
 
-A page built on `WeeklyCalendar`. Dragging on the grid opens a form with a title, a “repeats every week” switch, day, start, end and an optional last date. Entry titles are private; a group only receives start and end.
+A page built on `WeeklyCalendar`. Dragging on the grid opens a form with a title, a “repeats every week” checkbox, day, start, end and an optional last date. Entry titles are private; a group only receives start and end. An entry that overlaps another of the same person is refused with 409 `schedule_overlap`.
 
 ### The group week
 
@@ -256,18 +259,20 @@ New event
 
 The organizer picks any slot. The form lists every member who is free for that time, ticked, and the ones who are not, greyed with no detail of why. The organizer can untick people. The saved event shows its title, location, time in each viewer’s time zone, and the list of members going. From then on that time counts as busy for everyone going, in every group they belong to.
 
+The week is drawn in the viewer’s own time zone, the one on their account; `availability?week=` and `events?week=` take the Monday of that week. `groups.time_zone` is recorded when a group is made and is not used for drawing. Someone who leaves or is removed comes off that group’s upcoming events, and deleting a group deletes its events, so neither keeps blocking their time.
+
 1. Write `scheduleService.ts` (add, edit, delete own entries) with zod validation: end after start, inside one day. Verify: unit tests. Expect: an overlapping or backwards entry is refused.
 2. Write `availabilityService.ts`: for a group and a week, expand each member’s weekly and one-off entries in that member’s time zone, add the events they attend, merge overlaps, return `{ userId, status, blocks }` with `status` of `ok` or `no_schedule`. Verify: unit tests across two time zones and a week containing a last date. Expect: correct UTC blocks, and no title in the output type.
 3. Write `bookingService.ts`. In one write transaction it recomputes who is free for the slot, keeps only requested guests who are still free, and saves the event and its attendees. If a requested guest became busy it saves nothing and answers 409 `attendees_changed` with the new list. Verify: unit test with two bookings for one person at the same time. Expect: the second is refused.
 4. Add routes: `/api/v1/schedule`, `/groups/:id/availability?week=`, `/groups/:id/events` (create, list, cancel). Each group route names its permission code.
-5. Extend `WeeklyCalendar`: a header with real dates, previous and next week, and a per-slot “who can go” count from the availability answer. Existing drag and snap behaviour is kept. Verify: the copied `dragRange` unit tests. Expect: pass unchanged.
+5. Extend `WeeklyCalendar`: a header with real dates, previous and next week, and a per-slot “who can go” count from the availability answer. Existing drag and snap behaviour is kept. Verify: `dragRange` unit tests (hris-id-frontend has none to copy, so they are written here against the copied behaviour). Expect: pass unchanged.
 6. Build My schedule, the group week, the New event form (`FormModal`, `TimePicker`, the can-go list) and the event detail with a Cancel button for those allowed.
 
 **`src/server/events/bookingService.ts`**
 
 ```ts
 export async function createEvent(input: NewEvent, organizerId: number) {
-  return db.transaction(async (tx) => {
+  return writeTransaction(async (tx) => {
     // Asked again here, inside the transaction, so the list the
     // organizer saw cannot be stale by the time the event is saved.
     const free = await membersFreeBetween(tx, input.groupId, input.start, input.end)
@@ -278,7 +283,7 @@ export async function createEvent(input: NewEvent, organizerId: number) {
     const event = await insertEvent(tx, { ...input, organizerId })
     await insertAttendees(tx, event.id, [organizerId, ...input.guestIds])
     return event
-  }, { behavior: 'immediate' })
+  })
 }
 ```
 
