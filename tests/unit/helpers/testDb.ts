@@ -13,7 +13,7 @@ export function setupTestDb() {
 
 let made = 0
 
-export async function makeUser(name = 'Person') {
+export async function makeUser(name = 'Person', timeZone = 'UTC') {
   made += 1
   const [row] = await db
     .insert(users)
@@ -21,6 +21,7 @@ export async function makeUser(name = 'Person') {
       email: `person${made}@example.com`,
       passwordHash: 'not-a-real-hash',
       name: `${name} ${made}`,
+      timeZone,
     })
     .returning({ id: users.id })
   return row.id

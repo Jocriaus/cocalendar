@@ -87,7 +87,8 @@ export const groups = sqliteTable('groups', {
   ownerId: integer('owner_id')
     .notNull()
     .references(() => users.id),
-  // The zone the group's week is drawn in.
+  // The owner's zone when the group was made. Each viewer sees the week in
+  // their own zone.
   timeZone: text('time_zone').notNull().default('UTC'),
   createdAt: text('created_at').notNull().default(now),
   updatedAt: text('updated_at').notNull().default(now),
@@ -130,4 +131,67 @@ export const groupInvites = sqliteTable(
     createdAt: text('created_at').notNull().default(now),
   },
   (table) => [index('group_invites_group_idx').on(table.groupId)],
+)
+
+// A time the person is busy, in their own time zone. The title stays
+// private: other members only ever get the start and end.
+export const scheduleEntries = sqliteTable(
+  'schedule_entries',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    kind: text('kind', { enum: ['weekly', 'once'] }).notNull(),
+    // 0 Monday to 6 Sunday, for weekly entries.
+    weekday: integer('weekday'),
+    // YYYY-MM-DD, for one-off entries.
+    date: text('date'),
+    startMinute: integer('start_minute').notNull(),
+    endMinute: integer('end_minute').notNull(),
+    firstDate: text('first_date'),
+    lastDate: text('last_date'),
+    createdAt: text('created_at').notNull().default(now),
+    updatedAt: text('updated_at').notNull().default(now),
+  },
+  (table) => [index('schedule_entries_user_idx').on(table.userId)],
+)
+
+export const events = sqliteTable(
+  'events',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    groupId: integer('group_id')
+      .notNull()
+      .references(() => groups.id, { onDelete: 'cascade' }),
+    organizerId: integer('organizer_id')
+      .notNull()
+      .references(() => users.id),
+    title: text('title').notNull(),
+    location: text('location').notNull(),
+    startsAt: text('starts_at').notNull(),
+    endsAt: text('ends_at').notNull(),
+    cancelledAt: text('cancelled_at'),
+    createdAt: text('created_at').notNull().default(now),
+  },
+  (table) => [
+    index('events_group_start_idx').on(table.groupId, table.startsAt),
+  ],
+)
+
+export const eventAttendees = sqliteTable(
+  'event_attendees',
+  {
+    eventId: integer('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.userId] }),
+    index('event_attendees_user_idx').on(table.userId),
+  ],
 )

@@ -1,7 +1,15 @@
-import { and, asc, count, eq } from 'drizzle-orm'
+import { and, asc, count, eq, gt, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '#/server/db/client'
-import { groupInvites, groupMembers, groups, users } from '#/server/db/schema'
+import { writeTransaction } from '#/server/db/writeTransaction'
+import {
+  eventAttendees,
+  events,
+  groupInvites,
+  groupMembers,
+  groups,
+  users,
+} from '#/server/db/schema'
 import { HttpError } from '#/server/http'
 import { permissionsFor } from '#/server/permissions/catalogue'
 import type { GroupRole, PermissionCode } from '#/server/permissions/catalogue'
@@ -61,7 +69,7 @@ export async function createGroup(
   userId: number,
   name: string,
 ): Promise<GroupSummary> {
-  return db.transaction(async (tx) => {
+  return writeTransaction(async (tx) => {
     const [owner] = await tx
       .select({ timeZone: users.timeZone })
       .from(users)
@@ -136,10 +144,22 @@ export async function renameGroup(groupId: number, name: string) {
     .where(eq(groups.id, groupId))
 }
 
-/** Deletes the group with its members and invite links. */
+/** Deletes the group with its members, invite links and events. */
 export async function deleteGroup(groupId: number) {
   // Foreign keys are not enforced in SQLite by default, so children go first.
-  await db.transaction(async (tx) => {
+  await writeTransaction(async (tx) => {
+    await tx
+      .delete(eventAttendees)
+      .where(
+        inArray(
+          eventAttendees.eventId,
+          tx
+            .select({ id: events.id })
+            .from(events)
+            .where(eq(events.groupId, groupId)),
+        ),
+      )
+    await tx.delete(events).where(eq(events.groupId, groupId))
     await tx.delete(groupInvites).where(eq(groupInvites.groupId, groupId))
     await tx.delete(groupMembers).where(eq(groupMembers.groupId, groupId))
     await tx.delete(groups).where(eq(groups.id, groupId))
@@ -157,11 +177,38 @@ export async function leaveGroup(
       'owner_must_transfer',
       'Hand the group to another member before you leave it.',
     )
-  await db
-    .delete(groupMembers)
-    .where(
-      and(eq(groupMembers.userId, userId), eq(groupMembers.groupId, groupId)),
+  await dropMember(groupId, userId)
+}
+
+/**
+ * Takes someone out of a group and off its events still to come, which would
+ * otherwise keep their time busy with no way for them to see it.
+ */
+async function dropMember(groupId: number, userId: number) {
+  await writeTransaction(async (tx) => {
+    await tx.delete(eventAttendees).where(
+      and(
+        eq(eventAttendees.userId, userId),
+        inArray(
+          eventAttendees.eventId,
+          tx
+            .select({ id: events.id })
+            .from(events)
+            .where(
+              and(
+                eq(events.groupId, groupId),
+                gt(events.endsAt, new Date().toISOString()),
+              ),
+            ),
+        ),
+      ),
     )
+    await tx
+      .delete(groupMembers)
+      .where(
+        and(eq(groupMembers.userId, userId), eq(groupMembers.groupId, groupId)),
+      )
+  })
 }
 
 export async function listMembers(groupId: number): Promise<Member[]> {
@@ -215,14 +262,7 @@ export async function removeMember(
       'cannot_remove_admin',
       'Only the owner can remove an admin.',
     )
-  await db
-    .delete(groupMembers)
-    .where(
-      and(
-        eq(groupMembers.groupId, groupId),
-        eq(groupMembers.userId, targetUserId),
-      ),
-    )
+  await dropMember(groupId, targetUserId)
 }
 
 /**
@@ -241,7 +281,7 @@ export async function changeRole(
       'cannot_change_own_role',
       'Make another member the owner to change your own role.',
     )
-  await db.transaction(async (tx) => {
+  await writeTransaction(async (tx) => {
     const [target] = await tx
       .select({ id: groupMembers.id })
       .from(groupMembers)
