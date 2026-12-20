@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import { and, count, desc, eq, gt, isNull } from 'drizzle-orm'
 import { env } from '#/lib/env'
 import { db } from '#/server/db/client'
+import { writeTransaction } from '#/server/db/writeTransaction'
 import { groupInvites, groupMembers, groups, users } from '#/server/db/schema'
 import { HttpError } from '#/server/http'
 
@@ -189,29 +190,27 @@ export async function acceptInvite(
   now = new Date(),
 ) {
   const tokenHash = hashInviteToken(token, env.REFRESH_TOKEN_PEPPER)
-  return db.transaction(
-    async (tx) => {
-      const [invite] = await tx
-        .select({
-          groupId: groupInvites.groupId,
-          revokedAt: groupInvites.revokedAt,
-          expiresAt: groupInvites.expiresAt,
-        })
-        .from(groupInvites)
-        .where(eq(groupInvites.tokenHash, tokenHash))
-        .limit(1)
-      const refusal = inviteRefusal(invite, now)
-      if (refusal) throw refused(refusal)
-      if (await isMember(tx, invite.groupId, userId))
-        return { groupId: invite.groupId, alreadyMember: true }
-      if ((await countMembers(tx, invite.groupId)) >= MAX_MEMBERS)
-        throw groupFull()
-      await tx
-        .insert(groupMembers)
-        .values({ groupId: invite.groupId, userId, role: 'member' })
-      return { groupId: invite.groupId, alreadyMember: false }
-    },
-    // Taken at once, so two people joining together cannot pass 50.
-    { behavior: 'immediate' },
-  )
+  // The write lock is taken at once, so two people joining together cannot
+  // pass 50.
+  return writeTransaction(async (tx) => {
+    const [invite] = await tx
+      .select({
+        groupId: groupInvites.groupId,
+        revokedAt: groupInvites.revokedAt,
+        expiresAt: groupInvites.expiresAt,
+      })
+      .from(groupInvites)
+      .where(eq(groupInvites.tokenHash, tokenHash))
+      .limit(1)
+    const refusal = inviteRefusal(invite, now)
+    if (refusal) throw refused(refusal)
+    if (await isMember(tx, invite.groupId, userId))
+      return { groupId: invite.groupId, alreadyMember: true }
+    if ((await countMembers(tx, invite.groupId)) >= MAX_MEMBERS)
+      throw groupFull()
+    await tx
+      .insert(groupMembers)
+      .values({ groupId: invite.groupId, userId, role: 'member' })
+    return { groupId: invite.groupId, alreadyMember: false }
+  })
 }

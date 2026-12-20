@@ -6,6 +6,7 @@
  */
 import { and, eq, gt, isNull, lt, ne, or } from 'drizzle-orm'
 import { db } from '#/server/db/client'
+import { writeTransaction } from '#/server/db/writeTransaction'
 import { refreshSessions, users } from '#/server/db/schema'
 
 export type SessionRow = typeof refreshSessions.$inferSelect
@@ -63,32 +64,29 @@ export const drizzleSessionStore: RefreshSessionStore = {
   },
 
   async rotate(id, at, next) {
-    return db.transaction(
-      async (tx) => {
-        const marked = await tx
-          .update(refreshSessions)
-          .set({ rotatedAt: at })
-          .where(
-            and(
-              eq(refreshSessions.id, id),
-              isNull(refreshSessions.rotatedAt),
-              isNull(refreshSessions.revokedAt),
-            ),
-          )
-          .returning({ id: refreshSessions.id })
-        if (marked.length !== 1) return false
-        const [inserted] = await tx
-          .insert(refreshSessions)
-          .values(next)
-          .returning({ id: refreshSessions.id })
-        await tx
-          .update(refreshSessions)
-          .set({ replacedById: inserted.id })
-          .where(eq(refreshSessions.id, id))
-        return true
-      },
-      { behavior: 'immediate' },
-    )
+    return writeTransaction(async (tx) => {
+      const marked = await tx
+        .update(refreshSessions)
+        .set({ rotatedAt: at })
+        .where(
+          and(
+            eq(refreshSessions.id, id),
+            isNull(refreshSessions.rotatedAt),
+            isNull(refreshSessions.revokedAt),
+          ),
+        )
+        .returning({ id: refreshSessions.id })
+      if (marked.length !== 1) return false
+      const [inserted] = await tx
+        .insert(refreshSessions)
+        .values(next)
+        .returning({ id: refreshSessions.id })
+      await tx
+        .update(refreshSessions)
+        .set({ replacedById: inserted.id })
+        .where(eq(refreshSessions.id, id))
+      return true
+    })
   },
 
   async revokeFamily(familyId, reason, at) {
