@@ -1,7 +1,6 @@
 import { isNotNull, lt, or } from 'drizzle-orm'
 import { LIMITS } from '#/server/auth/rateLimit'
 import { sessions } from '#/server/auth/sessions'
-import { db } from '#/server/db/client'
 import { busyCache, passwordResets, rateLimits } from '#/server/db/schema'
 import { writeTransaction } from '#/server/db/writeTransaction'
 
