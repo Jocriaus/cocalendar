@@ -75,6 +75,7 @@ Feature files keep HRIS-ID’s naming: `<feature>.service.ts`, `.query.ts`, `.sc
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth. Set both or neither. Without them Settings shows Google as not available yet, so a deploy works before the OAuth app exists |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Microsoft OAuth. Set both or neither, as for Google |
 | `CALENDAR_PROVIDER` | `real` or `fake`. `fake` is refused when `NODE_ENV` is `production` |
+| `CRON_SECRET` | 32 characters or more. Vercel sends it as a bearer token with the daily purge; without it the purge route refuses every call. Added in Phase 6 |
 | `SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM` | Sends the password reset email through nodemailer, as HRIS-id does. Optional until the last check of the build; without them the deployed app says reset by email is not available yet |
 
 `src/lib/env.ts` checks them with zod at startup and names the missing one, as HRIS-id’s `config/startup.ts` does. A variable only becomes required in the phase that first uses it, so a local setup never needs Google, Microsoft or SMTP secrets before then.
@@ -354,6 +355,7 @@ Ends with the app safe to open to the public.
 
 - **Account deletion** is `POST /api/v1/auth/delete-account` with `{ password }`, a cookie route that also clears the refresh cookie. Every event the person organized is deleted, past ones too, so no row names them; upcoming ones are first removed from their outside calendar. Invite links they made are deleted. Rate-limit rows are keyed by email, not by account, and go with the daily purge.
 - **Headers** are set in `next.config.ts` for every path: a content security policy, HSTS, `nosniff`, `X-Frame-Options: DENY`, a referrer policy and a permissions policy. The policy allows inline scripts because Cache Components prerenders a static shell that a per-request nonce cannot reach. Development also allows `eval`, and production adds `upgrade-insecure-requests`. Checked on a local production build; `curl -I` on the Vercel address waits for the deploy.
+- **The daily purge** is `GET /api/v1/cron/purge`, run by `vercel.json` at 19:00 UTC (3:00 in Manila). It deletes refresh sessions ended more than 30 days ago, reset links used or expired, rate-limit windows that have closed, and busy cache rows older than a day; a fresher cached answer is kept as the stand-in when a provider fails for a moment.
 - **The production build** now finishes. Route handlers rethrow Next's own errors (`unstable_rethrow`), so a handler that reads the request is never saved as a static answer, and the guest layout sits in Suspense because `/join/[token]` knows its path only per request.
 
 ## Phase 7: Paid plan (lowest priority)
