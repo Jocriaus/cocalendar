@@ -82,6 +82,7 @@ Feature files keep HRIS-ID’s naming: `<feature>.service.ts`, `.query.ts`, `.sc
 - All times are stored as UTC ISO text and shown in the viewer’s time zone.
 - Commit messages start with a type: `feat`, `fix`, `docs`, `chore`, `test`, `refactor` or `style`.
 - Route handlers that read the database, cookies or headers run on every request. `cacheComponents` is on, so a handler that touches nothing request-specific calls `await connection()` first.
+- The session is known only in the browser, so the `(guest)` and `(app)` layouts hold their page back until it is. Each page under them exports `instant = false`; otherwise Next 16’s instant-navigation check warns that the segment was not rendered.
 - No dark styles. Every text input has a placeholder.
 - `.tmp/`, `local.db` and the Playwright output folders are git-ignored.
 
